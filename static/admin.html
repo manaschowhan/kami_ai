@@ -143,8 +143,8 @@
     <!-- Stats -->
     <div class="stats-grid">
         <div class="stat-card">
-            <div class="stat-value" id="stat-entries" style="color:var(--gold)">-</div>
-            <div class="stat-label">📚 Total Entries</div>
+            <div class="stat-value" id="stat-api" style="color:var(--gold)">Live</div>
+            <div class="stat-label">📡 Data Source</div>
         </div>
         <div class="stat-card">
             <div class="stat-value" id="stat-sessions" style="color:var(--cyan)">-</div>
@@ -188,11 +188,11 @@
 
         <!-- Database Refresh -->
         <div class="panel">
-            <div class="panel-title">🔄 Database</div>
+            <div class="panel-title">🔄 Cache</div>
             <div class="refresh-card">
                 <div class="refresh-icon">🗄️</div>
-                <div class="refresh-desc">Force refresh the anime/manga database. This will trigger a rebuild on next restart.</div>
-                <button class="btn btn-success" onclick="refreshDB()">🔄 Force Refresh Database</button>
+                <div class="refresh-desc">Clear cached data. KamiAI will re-fetch fresh data from AniList & Jikan APIs.</div>
+                <button class="btn btn-success" onclick="refreshDB()">🔄 Clear Cache</button>
                 <div class="refresh-result" id="refresh-result"></div>
             </div>
         </div>
@@ -355,7 +355,7 @@ async function loadUser() {
 async function loadStats() {
     const r    = await fetch('/api/admin/stats');
     const data = await r.json();
-    document.getElementById('stat-entries').textContent  = data.total_entries?.toLocaleString() || '-';
+    document.getElementById('stat-api').textContent  = data.total_entries || 'AniList';
     document.getElementById('stat-sessions').textContent = data.active_sessions || 0;
     document.getElementById('stat-users').textContent    = data.active_users || 0;
     document.getElementById('stat-logs').textContent     = data.chat_logs_count || 0;
