@@ -1,10 +1,9 @@
-# ⛩️ KamiAI — Dockerfile
+# ⛩️ KamiAI — Dockerfile (CPU only, slim)
 FROM python:3.11-slim
 
-# Set working directory
 WORKDIR /app
 
-# Install system dependencies
+# System deps
 RUN apt-get update && apt-get install -y \
     build-essential \
     && rm -rf /var/lib/apt/lists/*
@@ -12,18 +11,17 @@ RUN apt-get update && apt-get install -y \
 # Upgrade pip
 RUN pip install --upgrade pip
 
-# Install CPU-only torch first (smaller, faster)
-RUN pip install --no-cache-dir torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu
+# Install CPU-only torch FIRST (no CUDA = much smaller)
+RUN pip install --no-cache-dir \
+    torch==2.1.0+cpu \
+    --index-url https://download.pytorch.org/whl/cpu
 
-# Install rest of dependencies
+# Install everything else
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy project files
+# Copy app
 COPY . .
 
-# Expose port
 EXPOSE 8000
-
-# Start both web + bot
 CMD ["python", "start.py"]
