@@ -1,8 +1,0 @@
-[phases.install]
-cmds = [
-  "/opt/venv/bin/pip install --no-cache-dir torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu",
-  "/opt/venv/bin/pip install --no-cache-dir -r requirements.txt"
-]
-
-[start]
-cmd = "/opt/venv/bin/python start.py"
