@@ -21,6 +21,8 @@ env/
 data/anime_data.json
 data/faiss_index.bin
 data/documents.pkl
+data/embeddings.npy
+data/manga_data.json
 
 # ── Keep these data files (small, needed) ──
 !data/top_anime_by_genre.json
