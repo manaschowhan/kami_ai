@@ -1,11 +1,8 @@
-[phases.setup]
-nixPkgs = ["python311"]
-
 [phases.install]
 cmds = [
-  "pip install --no-cache-dir torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu",
-  "pip install --no-cache-dir -r requirements.txt"
+  "/opt/venv/bin/pip install --no-cache-dir torch==2.1.0 --index-url https://download.pytorch.org/whl/cpu",
+  "/opt/venv/bin/pip install --no-cache-dir -r requirements.txt"
 ]
 
 [start]
-cmd = "python start.py"
+cmd = "/opt/venv/bin/python start.py"
