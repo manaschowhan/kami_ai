@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⛩️ KamiAI Admin Panel</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --red:#ff2d55;--orange:#ff6b35;--gold:#ffd700;--cyan:#00f5ff;
+            --green:#39ff14;--blue:#4169e1;--pink:#ff69b4;
+            --dark:#050508;--dark2:#0d0d14;--dark3:#12121f;
+            --text:#f0f0f0;--muted:#888;--border:rgba(255,255,255,0.07);
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'Outfit',sans-serif; background:var(--dark); color:var(--text); min-height:100vh; display:flex; }
+
+        .sidebar {
+            width:240px; background:var(--dark2); border-right:1px solid var(--border);
+            display:flex; flex-direction:column; position:fixed; height:100vh; z-index:100;
+        }
+        .sidebar-logo { padding:24px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:12px; }
+        .sidebar-logo .icon { width:36px; height:36px; background:linear-gradient(135deg,var(--red),var(--orange)); border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:1.2rem; }
+        .sidebar-logo .name { font-family:'Cinzel',serif; font-size:1rem; font-weight:900; background:linear-gradient(135deg,var(--red),var(--orange),var(--gold)); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+        .sidebar-logo .sub { font-size:0.6rem; color:var(--muted); letter-spacing:1px; }
+        .sidebar-nav { flex:1; padding:16px 12px; display:flex; flex-direction:column; gap:4px; }
+        .nav-item { display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px; font-size:0.88rem; font-weight:500; cursor:pointer; transition:all 0.2s; color:var(--muted); text-decoration:none; }
+        .nav-item:hover { background:rgba(255,255,255,0.05); color:var(--text); }
+        .nav-item.active { background:rgba(255,45,85,0.12); color:var(--red); border:1px solid rgba(255,45,85,0.2); }
+        .sidebar-user { padding:16px; border-top:1px solid var(--border); display:flex; align-items:center; gap:10px; }
+        .user-avatar { width:36px; height:36px; border-radius:50%; border:2px solid var(--red); }
+        .user-avatar-placeholder { width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,var(--red),var(--orange)); display:flex; align-items:center; justify-content:center; }
+        .user-name { font-size:0.85rem; font-weight:600; }
+        .user-tag { font-size:0.7rem; color:var(--muted); }
+        .logout-btn { margin-left:auto; background:none; border:none; color:var(--muted); cursor:pointer; font-size:0.8rem; padding:4px 8px; border-radius:6px; transition:all 0.2s; text-decoration:none; }
+        .logout-btn:hover { color:var(--red); }
+
+        .main { margin-left:240px; flex:1; padding:32px; }
+        .rainbow-line { height:2px; background:linear-gradient(90deg,var(--red),var(--orange),var(--gold),var(--cyan),var(--blue)); margin-bottom:24px; border-radius:2px; }
+
+        /* Stats */
+        .stats-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:28px; }
+        .stat-card { background:var(--dark3); border:1px solid var(--border); border-radius:14px; padding:20px; }
+        .stat-value { font-size:1.8rem; font-weight:700; margin-bottom:4px; }
+        .stat-label { font-size:0.78rem; color:var(--muted); text-transform:uppercase; letter-spacing:1px; }
+
+        /* Panels */
+        .panels-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
+        .panel { background:var(--dark3); border:1px solid var(--border); border-radius:16px; padding:24px; }
+        .panel-full { grid-column:1/-1; }
+        .panel-title { font-size:0.88rem; font-weight:700; color:var(--gold); margin-bottom:16px; text-transform:uppercase; letter-spacing:1px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+
+        /* Forms */
+        .blacklist-input-row { display:flex; gap:10px; margin-bottom:14px; }
+        .form-input { flex:1; background:var(--dark2); border:1px solid var(--border); border-radius:10px; padding:10px 14px; color:var(--text); font-size:0.88rem; font-family:'Outfit',sans-serif; outline:none; transition:border 0.2s; }
+        .form-input:focus { border-color:var(--red); }
+        .btn { padding:10px 16px; border-radius:10px; border:none; font-size:0.85rem; font-weight:600; cursor:pointer; transition:all 0.2s; font-family:'Outfit',sans-serif; }
+        .btn-primary { background:linear-gradient(135deg,var(--red),var(--orange)); color:white; }
+        .btn-primary:hover { opacity:0.9; }
+        .btn-success { background:rgba(57,255,20,0.15); color:var(--green); border:1px solid rgba(57,255,20,0.3); }
+        .btn-success:hover { background:rgba(57,255,20,0.25); }
+
+        .tag-list { display:flex; flex-wrap:wrap; gap:8px; }
+        .tag { display:flex; align-items:center; gap:6px; padding:5px 12px; border-radius:20px; font-size:0.8rem; background:rgba(255,45,85,0.1); border:1px solid rgba(255,45,85,0.25); color:var(--red); }
+        .tag button { background:none; border:none; color:var(--red); cursor:pointer; font-size:0.9rem; line-height:1; }
+        .empty-msg { color:var(--muted); font-size:0.85rem; padding:8px 0; }
+
+        /* Logs */
+        .log-table { width:100%; border-collapse:collapse; }
+        .log-table th { text-align:left; padding:8px 12px; font-size:0.75rem; color:var(--muted); text-transform:uppercase; letter-spacing:1px; border-bottom:1px solid var(--border); }
+        .log-table td { padding:8px 12px; font-size:0.82rem; border-bottom:1px solid rgba(255,255,255,0.03); }
+        .log-table tr:hover td { background:rgba(255,255,255,0.02); }
+        .log-time { color:var(--cyan); font-size:0.75rem; }
+        .log-session { color:var(--muted); font-size:0.75rem; font-family:monospace; }
+        .log-msg { color:var(--text); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+        .log-ans { color:var(--muted); max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+        /* Refresh */
+        .refresh-card { text-align:center; padding:20px; }
+        .refresh-icon { font-size:2.5rem; margin-bottom:12px; }
+        .refresh-desc { color:var(--muted); font-size:0.85rem; margin-bottom:16px; }
+        .refresh-result { margin-top:12px; font-size:0.85rem; padding:10px; border-radius:8px; display:none; }
+        .refresh-result.success { background:rgba(57,255,20,0.1); color:var(--green); border:1px solid rgba(57,255,20,0.2); }
+
+        /* Bot guild cards */
+        .guild-card {
+            display:flex; align-items:center; gap:10px;
+            padding:10px 14px;
+            background:var(--dark2);
+            border:1px solid var(--border);
+            border-radius:12px;
+            transition:all 0.2s;
+            min-width:200px;
+        }
+        .guild-card:hover { border-color:rgba(255,45,85,0.3); background:rgba(255,45,85,0.04); }
+        .guild-icon { width:36px; height:36px; border-radius:8px; object-fit:cover; flex-shrink:0; }
+        .guild-icon-placeholder { width:36px; height:36px; border-radius:8px; background:linear-gradient(135deg,var(--red),var(--orange)); display:flex; align-items:center; justify-content:center; font-size:0.85rem; font-weight:700; flex-shrink:0; }
+        .guild-name { font-size:0.85rem; font-weight:600; }
+        .guild-id { font-size:0.7rem; color:var(--muted); font-family:monospace; }
+        .guild-list { display:flex; flex-wrap:wrap; gap:10px; }
+
+        @media (max-width:768px) {
+            .sidebar { width:60px; }
+            .sidebar-logo .name,.sidebar-logo .sub,.nav-item span:last-child,.user-name,.user-tag,.logout-btn { display:none; }
+            .main { margin-left:60px; padding:16px; }
+            .stats-grid { grid-template-columns:1fr 1fr; }
+            .panels-grid { grid-template-columns:1fr; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <div class="sidebar-logo">
+        <div class="icon">⛩️</div>
+        <div>
+            <div class="name">KamiAI</div>
+            <div class="sub">Admin Panel</div>
+        </div>
+    </div>
+    <nav class="sidebar-nav">
+        <a href="/" class="nav-item"><span>💬</span><span>AI Chat</span></a>
+        <a href="/dashboard" class="nav-item"><span>⚙️</span><span>Bot Config</span></a>
+        <a href="/admin" class="nav-item active"><span>🛡️</span><span>Admin Panel</span></a>
+    </nav>
+    <div class="sidebar-user">
+        <div id="user-avatar-wrap"><div class="user-avatar-placeholder">👤</div></div>
+        <div>
+            <div class="user-name" id="user-name">Loading...</div>
+            <div class="user-tag">Admin ⛩️</div>
+        </div>
+        <a href="/auth/logout" class="logout-btn">↩</a>
+    </div>
+</div>
+
+<div class="main">
+    <div style="margin-bottom:32px">
+        <div style="font-family:'Cinzel',serif;font-size:1.6rem;font-weight:900;background:linear-gradient(135deg,var(--red),var(--orange),var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent;">🛡️ Admin Panel</div>
+        <div style="color:var(--muted);font-size:0.88rem;margin-top:4px">Manage KamiAI — God mode activated ⛩️</div>
+    </div>
+    <div class="rainbow-line"></div>
+
+    <!-- Stats -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-value" id="stat-entries" style="color:var(--gold)">-</div>
+            <div class="stat-label">📚 Total Entries</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="stat-sessions" style="color:var(--cyan)">-</div>
+            <div class="stat-label">🔐 Active Sessions</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="stat-users" style="color:var(--green)">-</div>
+            <div class="stat-label">👥 Active Users</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-value" id="stat-logs" style="color:var(--orange)">-</div>
+            <div class="stat-label">💬 Chat Logs</div>
+        </div>
+    </div>
+
+    <div class="panels-grid">
+
+        <!-- Blacklist Words -->
+        <div class="panel">
+            <div class="panel-title">🚫 Blacklisted Words</div>
+            <div class="blacklist-input-row">
+                <input type="text" class="form-input" id="word-input" placeholder="Enter word to blacklist..." onkeypress="if(event.key==='Enter')addWord()" />
+                <button class="btn btn-primary" onclick="addWord()">Add</button>
+            </div>
+            <div class="tag-list" id="word-list">
+                <span class="empty-msg">No blacklisted words yet</span>
+            </div>
+        </div>
+
+        <!-- Blacklist Users -->
+        <div class="panel">
+            <div class="panel-title">👤 Blacklisted Users</div>
+            <div class="blacklist-input-row">
+                <input type="text" class="form-input" id="user-input" placeholder="Discord User ID..." onkeypress="if(event.key==='Enter')addUser()" />
+                <button class="btn btn-primary" onclick="addUser()">Add</button>
+            </div>
+            <div class="tag-list" id="user-list">
+                <span class="empty-msg">No blacklisted users yet</span>
+            </div>
+        </div>
+
+        <!-- Database Refresh -->
+        <div class="panel">
+            <div class="panel-title">🔄 Database</div>
+            <div class="refresh-card">
+                <div class="refresh-icon">🗄️</div>
+                <div class="refresh-desc">Force refresh the anime/manga database. This will trigger a rebuild on next restart.</div>
+                <button class="btn btn-success" onclick="refreshDB()">🔄 Force Refresh Database</button>
+                <div class="refresh-result" id="refresh-result"></div>
+            </div>
+        </div>
+
+        <!-- Active Users -->
+        <div class="panel">
+            <div class="panel-title">👥 Active Users</div>
+            <div id="active-users-list" style="font-size:0.82rem;color:var(--muted)">Loading...</div>
+        </div>
+
+        <!-- Maintenance Mode -->
+        <div class="panel panel-full">
+            <div class="panel-title">🔧 Maintenance Mode</div>
+            <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+                <span id="maint-status" style="font-size:0.9rem;font-weight:700;color:var(--green)">🟢 Online</span>
+                <input type="text" class="form-input" id="maint-msg" placeholder="Maintenance message shown to users..." style="flex:1;min-width:200px" />
+                <button class="btn btn-primary" id="maint-on-btn" onclick="toggleMaintenance(true)">🔧 Enable</button>
+                <button class="btn btn-success" id="maint-off-btn" onclick="toggleMaintenance(false)" style="display:none">🟢 Disable</button>
+            </div>
+            <div style="font-size:0.78rem;color:var(--muted);margin-top:10px">⚠️ When enabled, all web chat requests will show the maintenance message instead of AI responses.</div>
+        </div>
+
+        <!-- Bot Stats & Announcements -->
+        <div class="panel">
+            <div class="panel-title">📊 Bot Statistics</div>
+            <div id="bot-stats-list" style="font-size:0.85rem">Loading...</div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">📢 Announcements</div>
+            <div class="blacklist-input-row">
+                <input type="text" class="form-input" id="announcement-input" placeholder="Write an announcement..." onkeypress="if(event.key==='Enter')addAnnouncement()" />
+                <button class="btn btn-primary" onclick="addAnnouncement()">Post</button>
+            </div>
+            <div id="announcements-list"><span class="empty-msg">No announcements yet</span></div>
+        </div>
+
+        <!-- VIP Users -->
+        <div class="panel panel-full">
+            <div class="panel-title">⭐ VIP Users <span style="font-size:0.75rem;color:var(--muted);font-weight:400">Special trusted users</span></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+                <input type="text" class="form-input" id="vip-id-input" placeholder="Discord User ID..." style="flex:1;min-width:160px" />
+                <input type="text" class="form-input" id="vip-note-input" placeholder="Note (e.g. Moderator, Beta Tester)" style="flex:1;min-width:160px" />
+                <button class="btn btn-primary" onclick="addVip()">Add VIP</button>
+            </div>
+            <div id="vip-list" style="display:flex;flex-wrap:wrap;gap:10px"><span class="empty-msg">No VIP users yet</span></div>
+        </div>
+
+        <!-- Bot Servers -->
+        <div class="panel panel-full">
+            <div class="panel-title">
+                🤖 Servers KamiAI is In
+                <span id="bot-guild-count" style="color:var(--muted);font-weight:400;font-size:0.75rem;"></span>
+            </div>
+            <div class="guild-list" id="bot-guilds-list">
+                <span class="empty-msg">Loading servers...</span>
+            </div>
+        </div>
+
+        <!-- Usage Graphs -->
+        <div class="panel panel-full">
+            <div class="panel-title">📊 Usage Analytics</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;flex-wrap:wrap">
+                <div>
+                    <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Messages Per Hour (Today)</div>
+                    <canvas id="hourly-chart" height="120"></canvas>
+                </div>
+                <div>
+                    <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Messages Per Day (Last 7 Days)</div>
+                    <canvas id="daily-chart" height="120"></canvas>
+                </div>
+                <div>
+                    <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Language Breakdown</div>
+                    <canvas id="lang-chart" height="120"></canvas>
+                </div>
+                <div>
+                    <div style="font-size:0.78rem;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:1px">Top Keywords</div>
+                    <div id="top-words-list" style="display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start"></div>
+                </div>
+            </div>
+        </div>
+
+
+        <!-- Support Tickets -->
+        <div class="panel">
+            <div class="panel-title">📩 Support Tickets</div>
+            <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+                <button class="btn btn-primary" onclick="loadTickets('open')" id="tab-open" style="opacity:1">Open</button>
+                <button class="btn" onclick="loadTickets('closed')" id="tab-closed" style="opacity:.5;background:var(--dark2)">Closed</button>
+                <span id="ticket-count" style="margin-left:auto;color:var(--muted);font-size:.8rem;align-self:center"></span>
+            </div>
+            <div id="tickets-list" style="display:flex;flex-direction:column;gap:10px;max-height:500px;overflow-y:auto">
+                <div style="color:var(--muted);font-size:.85rem">Loading tickets...</div>
+            </div>
+        </div>
+
+        <!-- Broadcast & Ban Server -->
+        <div class="panel">
+            <div class="panel-title">📢 Broadcast to All Servers</div>
+            <div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px">Sends a message to every server KamiAI is in. Discord bot checks every 5 minutes.</div>
+            <textarea id="broadcast-input" style="width:100%;background:var(--dark2);border:1px solid var(--border);border-radius:10px;padding:10px;color:var(--text);font-size:0.85rem;resize:vertical;min-height:80px;box-sizing:border-box" placeholder="Write your announcement..."></textarea>
+            <div style="margin-top:10px;display:flex;gap:10px;align-items:center">
+                <button class="btn btn-primary" onclick="sendBroadcast()">📢 Send Broadcast</button>
+                <span id="broadcast-status" style="font-size:0.8rem;color:var(--muted)"></span>
+            </div>
+            <div id="last-broadcast" style="margin-top:14px;font-size:0.78rem;color:var(--muted)">Loading last broadcast...</div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-title">🚫 Ban / Unban Server</div>
+            <div style="font-size:0.78rem;color:var(--muted);margin-bottom:10px">Ban a server from using KamiAI. Bot will ignore all messages from that server.</div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+                <input type="text" class="form-input" id="ban-guild-id" placeholder="Server (Guild) ID..." />
+                <input type="text" class="form-input" id="ban-reason" placeholder="Reason (optional)..." />
+                <div style="display:flex;gap:8px">
+                    <button class="btn btn-primary" onclick="banServer(true)" style="background:linear-gradient(135deg,#ff2d55,#c0392b)">🚫 Ban Server</button>
+                    <button class="btn btn-success" onclick="banServer(false)">✅ Unban Server</button>
+                </div>
+            </div>
+            <div id="ban-status" style="margin-top:10px;font-size:0.82rem"></div>
+        </div>
+
+        <!-- Chat Logs -->
+        <div class="panel panel-full">
+            <div class="panel-title">
+                📋 Recent Chat Logs
+                <span style="font-size:0.75rem;color:var(--muted);font-weight:400;">Last 50 conversations</span>
+            </div>
+            <div style="overflow-x:auto">
+                <table class="log-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>Session</th>
+                            <th>Message</th>
+                            <th>Response</th>
+                        </tr>
+                    </thead>
+                    <tbody id="log-tbody">
+                        <tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">Loading logs...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+async function loadUser() {
+    const r    = await fetch('/auth/me');
+    const user = await r.json();
+    if (!user.logged_in || !user.is_admin) { window.location = '/dashboard'; return; }
+    document.getElementById('user-name').textContent = user.username;
+    if (user.avatar) {
+        document.getElementById('user-avatar-wrap').innerHTML = `<img class="user-avatar" src="${user.avatar}" />`;
+    }
+}
+
+async function loadStats() {
+    const r    = await fetch('/api/admin/stats');
+    const data = await r.json();
+    document.getElementById('stat-entries').textContent  = data.total_entries?.toLocaleString() || '-';
+    document.getElementById('stat-sessions').textContent = data.active_sessions || 0;
+    document.getElementById('stat-users').textContent    = data.active_users || 0;
+    document.getElementById('stat-logs').textContent     = data.chat_logs_count || 0;
+}
+
+async function loadBlacklist() {
+    const r    = await fetch('/api/admin/blacklist');
+    const data = await r.json();
+    renderWords(data.words);
+    renderUsers(data.users);
+}
+
+function renderWords(words) {
+    const el = document.getElementById('word-list');
+    if (!words.length) { el.innerHTML = '<span class="empty-msg">No blacklisted words yet</span>'; return; }
+    el.innerHTML = words.map(w => `<div class="tag">${w}<button onclick="removeWord('${w}')">×</button></div>`).join('');
+}
+
+function renderUsers(users) {
+    const el = document.getElementById('user-list');
+    if (!users.length) { el.innerHTML = '<span class="empty-msg">No blacklisted users yet</span>'; return; }
+    el.innerHTML = users.map(u => `<div class="tag">${u}<button onclick="removeUser('${u}')">×</button></div>`).join('');
+}
+
+async function addWord() {
+    const input = document.getElementById('word-input');
+    const word  = input.value.trim();
+    if (!word) return;
+    const r    = await fetch('/api/admin/blacklist/word', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({word})});
+    const data = await r.json();
+    renderWords(data.blacklist.words);
+    input.value = '';
+}
+
+async function removeWord(word) {
+    const r    = await fetch(`/api/admin/blacklist/word/${word}`, {method:'DELETE'});
+    const data = await r.json();
+    renderWords(data.blacklist.words);
+}
+
+async function addUser() {
+    const input   = document.getElementById('user-input');
+    const user_id = input.value.trim();
+    if (!user_id) return;
+    const r    = await fetch('/api/admin/blacklist/user', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id})});
+    const data = await r.json();
+    renderUsers(data.blacklist.users);
+    input.value = '';
+}
+
+async function removeUser(user_id) {
+    const r    = await fetch(`/api/admin/blacklist/user/${user_id}`, {method:'DELETE'});
+    const data = await r.json();
+    renderUsers(data.blacklist.users);
+}
+
+async function refreshDB() {
+    const r      = await fetch('/api/admin/refresh', {method:'POST'});
+    const data   = await r.json();
+    const result = document.getElementById('refresh-result');
+    result.textContent   = data.message;
+    result.className     = 'refresh-result success';
+    result.style.display = 'block';
+}
+
+async function loadLogs() {
+    const r     = await fetch('/api/admin/logs');
+    const data  = await r.json();
+    const tbody = document.getElementById('log-tbody');
+    if (!data.logs.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px">No chat logs yet</td></tr>';
+        return;
+    }
+    tbody.innerHTML = data.logs.map(log => `
+        <tr>
+            <td class="log-time">${log.time}</td>
+            <td class="log-session">${log.session}</td>
+            <td class="log-msg" title="${log.message}">${log.message}</td>
+            <td class="log-ans" title="${log.answer}">${log.answer}</td>
+        </tr>`).join('');
+}
+
+async function loadActiveUsers() {
+    const r    = await fetch('/api/admin/active-users');
+    const data = await r.json();
+    const el   = document.getElementById('active-users-list');
+    if (!data.count) { el.innerHTML = '<span style="color:var(--muted)">No active users right now</span>'; return; }
+    el.innerHTML = Object.entries(data.active_users).map(([sid, time]) =>
+        `<div style="padding:6px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between">
+            <span style="font-family:monospace;font-size:0.8rem">${sid.substring(0,8)}...</span>
+            <span style="color:var(--cyan);font-size:0.8rem">🕐 ${time}</span>
+        </div>`).join('');
+}
+
+async function loadBotGuilds() {
+    const el = document.getElementById('bot-guilds-list');
+    try {
+        const r    = await fetch('/api/admin/bot-guilds');
+        const data = await r.json();
+        document.getElementById('bot-guild-count').textContent = `— ${data.count} server${data.count !== 1 ? 's' : ''}`;
+        if (!data.guilds || !data.guilds.length) {
+            el.innerHTML = '<span class="empty-msg">Bot is not in any servers yet</span>';
+            return;
+        }
+        el.innerHTML = data.guilds.map(g => `
+            <div class="guild-card">
+                ${g.icon
+                    ? `<img class="guild-icon" src="https://cdn.discordapp.com/icons/${g.id}/${g.icon}.png" onerror="this.style.display='none'">`
+                    : `<div class="guild-icon-placeholder">${g.name[0]}</div>`}
+                <div>
+                    <div class="guild-name">${g.name}</div>
+                    <div class="guild-id">${g.id}</div>
+                </div>
+            </div>`).join('');
+    } catch(e) {
+        el.innerHTML = '<span class="empty-msg">Failed to load servers</span>';
+    }
+}
+
+async function loadMaintenance() {
+    const r    = await fetch('/api/admin/maintenance');
+    const data = await r.json();
+    const enabled = data.enabled;
+    document.getElementById('maint-status').textContent  = enabled ? '🔴 Maintenance' : '🟢 Online';
+    document.getElementById('maint-status').style.color  = enabled ? 'var(--red)' : 'var(--green)';
+    document.getElementById('maint-msg').value           = data.message || '';
+    document.getElementById('maint-on-btn').style.display  = enabled ? 'none' : '';
+    document.getElementById('maint-off-btn').style.display = enabled ? '' : 'none';
+}
+
+async function toggleMaintenance(enable) {
+    const msg = document.getElementById('maint-msg').value.trim() || 'KamiAI is under maintenance. Back soon! ⛩️';
+    await fetch('/api/admin/maintenance', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({enabled: enable, message: msg})
+    });
+    loadMaintenance();
+}
+
+async function loadBotStats() {
+    const r    = await fetch('/api/admin/bot-stats');
+    const data = await r.json();
+    const el   = document.getElementById('bot-stats-list');
+    el.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div style="padding:12px;background:var(--dark2);border-radius:10px;border:1px solid var(--border)">
+                <div style="font-size:1.4rem;font-weight:700;color:var(--cyan)">${data.total_messages || 0}</div>
+                <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Total Messages</div>
+            </div>
+            <div style="padding:12px;background:var(--dark2);border-radius:10px;border:1px solid var(--border)">
+                <div style="font-size:1.4rem;font-weight:700;color:var(--green)">${data.total_questions || 0}</div>
+                <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Questions Asked</div>
+            </div>
+            <div style="padding:12px;background:var(--dark2);border-radius:10px;border:1px solid var(--border)">
+                <div style="font-size:1.4rem;font-weight:700;color:var(--gold)">${data.servers_count || 0}</div>
+                <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Configured Servers</div>
+            </div>
+            <div style="padding:12px;background:var(--dark2);border-radius:10px;border:1px solid var(--border)">
+                <div style="font-size:0.82rem;font-weight:600;color:var(--orange)">${data.uptime_since || '-'}</div>
+                <div style="font-size:0.75rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px">Online Since</div>
+            </div>
+        </div>
+        ${data.top_words?.length ? `
+        <div style="margin-top:14px">
+            <div style="font-size:0.78rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px">Top Keywords</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">
+                ${data.top_words.map(([w,c]) => `<span style="padding:3px 10px;border-radius:12px;background:rgba(0,245,255,0.08);border:1px solid rgba(0,245,255,0.2);color:var(--cyan);font-size:0.78rem">${w} <span style="color:var(--muted)">${c}</span></span>`).join('')}
+            </div>
+        </div>` : ''}
+    `;
+}
+
+async function loadAnnouncements() {
+    const r    = await fetch('/api/admin/announcements');
+    const data = await r.json();
+    const el   = document.getElementById('announcements-list');
+    if (!data.announcements.length) { el.innerHTML = '<span class="empty-msg">No announcements yet</span>'; return; }
+    el.innerHTML = data.announcements.map((a, i) => `
+        <div style="padding:10px 14px;background:var(--dark2);border-radius:10px;border:1px solid var(--border);display:flex;justify-content:space-between;align-items:flex-start;gap:10px">
+            <div>
+                <div style="font-size:0.85rem;margin-bottom:4px">${a.message}</div>
+                <div style="font-size:0.72rem;color:var(--muted)">📅 ${a.time} · by ${a.author}</div>
+            </div>
+            <button onclick="deleteAnnouncement(${i})" style="background:none;border:none;color:var(--red);cursor:pointer;font-size:1rem;flex-shrink:0">×</button>
+        </div>`).join('');
+}
+
+async function addAnnouncement() {
+    const input = document.getElementById('announcement-input');
+    const msg   = input.value.trim();
+    if (!msg) return;
+    await fetch('/api/admin/announcements', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({message:msg})});
+    input.value = '';
+    loadAnnouncements();
+}
+
+async function deleteAnnouncement(idx) {
+    await fetch(`/api/admin/announcements/${idx}`, {method:'DELETE'});
+    loadAnnouncements();
+}
+
+async function loadVip() {
+    const r    = await fetch('/api/admin/vip');
+    const data = await r.json();
+    const el   = document.getElementById('vip-list');
+    if (!data.vip_users.length) { el.innerHTML = '<span class="empty-msg">No VIP users yet</span>'; return; }
+    el.innerHTML = data.vip_users.map(v => `
+        <div style="display:flex;align-items:center;gap:10px;padding:8px 14px;background:rgba(255,215,0,0.05);border:1px solid rgba(255,215,0,0.2);border-radius:10px">
+            <span style="font-size:1rem">⭐</span>
+            <div>
+                <div style="font-size:0.82rem;font-weight:600;font-family:monospace">${v.id}</div>
+                <div style="font-size:0.72rem;color:var(--gold)">${v.note || 'VIP User'} · Added ${v.added}</div>
+            </div>
+            <button onclick="removeVip('${v.id}')" style="margin-left:auto;background:none;border:none;color:var(--red);cursor:pointer;font-size:1rem">×</button>
+        </div>`).join('');
+}
+
+async function addVip() {
+    const uid  = document.getElementById('vip-id-input').value.trim();
+    const note = document.getElementById('vip-note-input').value.trim();
+    if (!uid) return;
+    await fetch('/api/admin/vip', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({user_id:uid,note})});
+    document.getElementById('vip-id-input').value   = '';
+    document.getElementById('vip-note-input').value = '';
+    loadVip();
+}
+
+async function removeVip(user_id) {
+    await fetch(`/api/admin/vip/${user_id}`, {method:'DELETE'});
+    loadVip();
+}
+
+
+// Chart.js CDN loaded inline
+let hourlyChart = null, dailyChart = null, langChart = null;
+
+async function loadUsageGraphs() {
+    try {
+        const r    = await fetch('/api/admin/usage-graphs');
+        const data = await r.json();
+
+        const chartDefaults = {
+            responsive: true,
+            plugins: { legend: { labels: { color: '#aaa', font: { size: 10 } } } },
+            scales: {
+                x: { ticks: { color: '#666', font: { size: 9 } }, grid: { color: '#222' } },
+                y: { ticks: { color: '#666', font: { size: 9 } }, grid: { color: '#222' } }
+            }
+        };
+
+        // Hourly chart
+        if (hourlyChart) hourlyChart.destroy();
+        const hctx = document.getElementById('hourly-chart').getContext('2d');
+        hourlyChart = new Chart(hctx, {
+            type: 'bar',
+            data: {
+                labels: data.hourly.labels,
+                datasets: [{ label: 'Messages', data: data.hourly.data, backgroundColor: 'rgba(0,245,255,0.4)', borderColor: '#00f5ff', borderWidth: 1 }]
+            },
+            options: chartDefaults
+        });
+
+        // Daily chart
+        if (dailyChart) dailyChart.destroy();
+        const dctx = document.getElementById('daily-chart').getContext('2d');
+        dailyChart = new Chart(dctx, {
+            type: 'line',
+            data: {
+                labels: data.daily.labels,
+                datasets: [{ label: 'Messages', data: data.daily.data, borderColor: '#ffd700', backgroundColor: 'rgba(255,215,0,0.1)', tension: 0.4, fill: true }]
+            },
+            options: chartDefaults
+        });
+
+        // Language chart
+        if (langChart) langChart.destroy();
+        const lctx = document.getElementById('lang-chart').getContext('2d');
+        langChart = new Chart(lctx, {
+            type: 'doughnut',
+            data: {
+                labels: data.languages.labels,
+                datasets: [{ data: data.languages.data, backgroundColor: ['#00f5ff','#ffd700','#ff6b35','#ff2d55','#39ff14'] }]
+            },
+            options: { responsive: true, plugins: { legend: { labels: { color: '#aaa', font: { size: 10 } } } } }
+        });
+
+        // Top words
+        const el = document.getElementById('top-words-list');
+        el.innerHTML = data.top_words.map(([w, c]) =>
+            `<span style="padding:3px 10px;border-radius:12px;background:rgba(255,107,53,0.1);border:1px solid rgba(255,107,53,0.3);color:#ff6b35;font-size:0.75rem">${w} <b>${c}</b></span>`
+        ).join('') || '<span style="color:var(--muted)">No data yet</span>';
+
+    } catch(e) { console.error('Usage graphs error:', e); }
+}
+
+async function loadBroadcastStatus() {
+    try {
+        const r    = await fetch('/api/admin/broadcast');
+        const data = await r.json();
+        const el   = document.getElementById('last-broadcast');
+        if (data.message) {
+            const sentBadge = data.sent
+                ? '<span style="color:var(--green)">✅ Sent</span>'
+                : '<span style="color:var(--gold)">⏳ Pending (bot checks every 5 min)</span>';
+            el.innerHTML = `Last broadcast: "${data.message.substring(0,80)}..." · ${data.time} · ${sentBadge}`;
+        } else {
+            el.innerHTML = 'No broadcast sent yet.';
+        }
+    } catch(e) {}
+}
+
+async function sendBroadcast() {
+    const msg = document.getElementById('broadcast-input').value.trim();
+    const status = document.getElementById('broadcast-status');
+    if (!msg) { status.textContent = '⚠️ Write a message first!'; return; }
+    status.textContent = 'Sending...';
+    const r    = await fetch('/api/admin/broadcast', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({message: msg}) });
+    const data = await r.json();
+    if (data.success) {
+        status.innerHTML = '✅ Queued! Bot will send within 5 minutes.';
+        status.style.color = 'var(--green)';
+        document.getElementById('broadcast-input').value = '';
+        loadBroadcastStatus();
+    }
+}
+
+async function banServer(ban) {
+    const guild_id = document.getElementById('ban-guild-id').value.trim();
+    const reason   = document.getElementById('ban-reason').value.trim();
+    const status   = document.getElementById('ban-status');
+    if (!guild_id) { status.innerHTML = '<span style="color:var(--red)">⚠️ Enter a Server ID!</span>'; return; }
+    const r    = await fetch('/api/admin/ban-server', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({guild_id, banned: ban, reason}) });
+    const data = await r.json();
+    if (data.success) {
+        status.innerHTML = ban
+            ? `<span style="color:var(--red)">🚫 Server ${guild_id} banned!</span>`
+            : `<span style="color:var(--green)">✅ Server ${guild_id} unbanned!</span>`;
+        document.getElementById('ban-guild-id').value = '';
+        document.getElementById('ban-reason').value   = '';
+    }
+}
+
+async function init() {
+    await loadUser();
+    loadStats();
+    loadBlacklist();
+    loadLogs();
+    loadActiveUsers();
+    loadBotGuilds();
+    loadMaintenance();
+    loadBotStats();
+    loadAnnouncements();
+    loadVip();
+    loadUsageGraphs();
+    loadBroadcastStatus();
+    setInterval(() => {
+        loadStats(); loadLogs(); loadActiveUsers();
+        loadBotGuilds(); loadBotStats(); loadUsageGraphs();
+    }, 30000);
+}
+
+init();
+</script>
+<!-- Chart.js -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js">
+// ── Support Tickets ──
+let currentTicketFilter = 'open';
+
+async function loadTickets(filter = 'open') {
+    currentTicketFilter = filter;
+    document.getElementById('tab-open').style.opacity   = filter === 'open'   ? '1' : '.5';
+    document.getElementById('tab-closed').style.opacity = filter === 'closed' ? '1' : '.5';
+
+    const list = document.getElementById('tickets-list');
+    list.innerHTML = '<div style="color:var(--muted);font-size:.85rem">Loading...</div>';
+    try {
+        const r    = await fetch('/api/admin/support');
+        const data = await r.json();
+        const all  = data.tickets || [];
+        const filtered = all.filter(t => t.status === filter);
+
+        document.getElementById('ticket-count').textContent = `${filtered.length} ${filter}`;
+
+        if (!filtered.length) {
+            list.innerHTML = `<div style="color:var(--muted);font-size:.85rem">No ${filter} tickets ✅</div>`;
+            return;
+        }
+
+        list.innerHTML = filtered.map(t => `
+            <div style="background:var(--dark2);border:1px solid var(--border);border-radius:10px;padding:14px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px">
+                    <span style="font-weight:600;color:var(--text)">
+                        #${t.id} — ${escHtml(t.subject)}
+                    </span>
+                    <div style="display:flex;gap:8px;align-items:center">
+                        <span style="font-size:.72rem;color:var(--muted)">${t.date}</span>
+                        ${t.status === 'open' ? `<button class="btn btn-primary" style="padding:4px 10px;font-size:.75rem" onclick="closeTicket(${t.id})">✓ Close</button>` : '<span style="font-size:.75rem;color:#00ff88">✅ Closed</span>'}
+                    </div>
+                </div>
+                <div style="font-size:.82rem;color:var(--muted);margin-bottom:6px">
+                    From: <span style="color:var(--text)">${escHtml(t.name)}</span>
+                    ${t.email ? ` · <span style="color:var(--accent)">${escHtml(t.email)}</span>` : ''}
+                </div>
+                <div style="font-size:.85rem;color:#aaa;line-height:1.5;white-space:pre-wrap;word-break:break-word">${escHtml(t.message)}</div>
+            </div>
+        `).join('');
+    } catch(e) {
+        list.innerHTML = '<div style="color:#ff4444">Failed to load tickets</div>';
+    }
+}
+
+function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+async function closeTicket(id) {
+    await fetch(`/api/admin/support/${id}/close`, {method:'POST'});
+    loadTickets(currentTicketFilter);
+}
+
+// Load on page start
+loadTickets('open');
+
+</script>
+</body>
+</html>

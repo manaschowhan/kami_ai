@@ -1,0 +1,1089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="theme-color" content="#ff6b35">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="KamiAI">
+    <meta name="description" content="Your ultimate anime & manga AI companion with 162,266 entries">
+    <link rel="manifest" href="/manifest.json">
+    <link rel="apple-touch-icon" href="/icon-192.png">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>⛩️ KamiAI — God of Anime Knowledge</title>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --red:    #ff2d55;
+            --orange: #ff6b35;
+            --gold:   #ffd700;
+            --cyan:   #00f5ff;
+            --green:  #39ff14;
+            --blue:   #4169e1;
+            --pink:   #ff69b4;
+            --dark:   #050508;
+            --dark2:  #0d0d14;
+            --dark3:  #12121f;
+            --text:   #f0f0f0;
+            --muted:  #888;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--dark);
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse at 10% 20%, rgba(255,45,85,0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 90% 80%, rgba(0,245,255,0.08) 0%, transparent 50%),
+                radial-gradient(ellipse at 50% 50%, rgba(65,105,225,0.05) 0%, transparent 70%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .particles {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+
+        .particle {
+            position: absolute;
+            width: 2px; height: 2px;
+            border-radius: 50%;
+            animation: floatUp linear infinite;
+            opacity: 0.4;
+        }
+
+        @keyframes floatUp {
+            0%   { transform: translateY(100vh); opacity: 0; }
+            10%  { opacity: 0.4; }
+            90%  { opacity: 0.4; }
+            100% { transform: translateY(-100px); opacity: 0; }
+        }
+
+        /* ── HEADER ── */
+        .header {
+            position: relative;
+            z-index: 10;
+            background: rgba(5,5,8,0.92);
+            backdrop-filter: blur(20px);
+            padding: 0 24px;
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            gap: 10px;
+        }
+
+        .header::after {
+            content: '';
+            position: absolute;
+            bottom: 0; left: 0; right: 0;
+            height: 1px;
+            background: linear-gradient(90deg,
+                transparent, var(--red), var(--orange),
+                var(--gold), var(--cyan), var(--blue), transparent);
+            animation: shimmer 4s linear infinite;
+            background-size: 200% 100%;
+        }
+
+        @keyframes shimmer {
+            0%   { background-position: -200% 0; }
+            100% { background-position:  200% 0; }
+        }
+
+        .logo-area {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-shrink: 0;
+        }
+
+        .logo-icon {
+            width: 40px; height: 40px;
+            background: linear-gradient(135deg, var(--red), var(--orange));
+            border-radius: 10px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.3rem;
+            box-shadow: 0 0 20px rgba(255,45,85,0.4);
+            animation: pulseGlow 2s ease-in-out infinite;
+        }
+
+        @keyframes pulseGlow {
+            0%,100% { box-shadow: 0 0 20px rgba(255,45,85,0.4); }
+            50%      { box-shadow: 0 0 35px rgba(255,107,53,0.6); }
+        }
+
+        .logo-text {
+            font-family: 'Cinzel', serif;
+            font-size: 1.4rem; font-weight: 900;
+            background: linear-gradient(135deg, var(--red), var(--orange), var(--gold));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 2px;
+        }
+
+        .logo-sub {
+            font-size: 0.62rem; color: var(--muted);
+            letter-spacing: 1px; text-transform: uppercase;
+        }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: nowrap;
+            overflow: hidden;
+        }
+
+        .badge {
+            display: flex; align-items: center; gap: 6px;
+            padding: 5px 12px; border-radius: 20px;
+            font-size: 0.72rem; font-weight: 500; border: 1px solid;
+            letter-spacing: 0.5px;
+            white-space: nowrap;
+        }
+
+        .badge-entries {
+            background: rgba(255,215,0,0.08);
+            border-color: rgba(255,215,0,0.25);
+            color: var(--gold);
+        }
+
+        .badge-genres {
+            background: rgba(0,245,255,0.08);
+            border-color: rgba(0,245,255,0.25);
+            color: var(--cyan);
+        }
+
+        .status-dot {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: var(--green);
+            animation: blink 2s ease-in-out infinite;
+        }
+
+        @keyframes blink {
+            0%,100% { opacity: 1; }
+            50%      { opacity: 0.3; }
+        }
+
+        /* Auth nav buttons */
+        .auth-nav {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .nav-btn {
+            display: flex; align-items: center; gap: 6px;
+            padding: 5px 12px; border-radius: 20px;
+            font-size: 0.72rem; font-weight: 500;
+            text-decoration: none; border: 1px solid;
+            white-space: nowrap; transition: all 0.2s;
+        }
+
+        .nav-btn:hover { filter: brightness(1.2); transform: translateY(-1px); }
+
+        .nav-btn-discord {
+            background: rgba(88,101,242,0.15);
+            border-color: rgba(88,101,242,0.4);
+            color: #7289da;
+        }
+
+        .nav-btn-user {
+            background: rgba(0,245,255,0.08);
+            border-color: rgba(0,245,255,0.3);
+            color: var(--cyan);
+        }
+
+        .nav-btn-admin {
+            background: rgba(255,215,0,0.08);
+            border-color: rgba(255,215,0,0.3);
+            color: var(--gold);
+        }
+
+        .nav-btn img {
+            width: 18px; height: 18px;
+            border-radius: 50%;
+            object-fit: cover;
+        }
+
+        /* ── CHAT ── */
+        .chat-container {
+            flex: 1;
+            overflow-y: auto;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+            scroll-behavior: smooth;
+            position: relative;
+            z-index: 1;
+        }
+
+        .chat-container::-webkit-scrollbar { width: 4px; }
+        .chat-container::-webkit-scrollbar-track { background: transparent; }
+        .chat-container::-webkit-scrollbar-thumb {
+            background: linear-gradient(var(--red), var(--cyan));
+            border-radius: 2px;
+        }
+
+        /* ── WELCOME ── */
+        .welcome {
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            min-height: 60vh; text-align: center; gap: 20px;
+            animation: fadeUp 0.8s ease;
+        }
+
+        @keyframes fadeUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+
+        .welcome-icon {
+            font-size: 4rem;
+            animation: floatIcon 3s ease-in-out infinite;
+        }
+
+        @keyframes floatIcon {
+            0%,100% { transform: translateY(0); }
+            50%      { transform: translateY(-12px); }
+        }
+
+        .welcome h2 {
+            font-family: 'Cinzel', serif;
+            font-size: 2.4rem; font-weight: 900;
+            background: linear-gradient(135deg, var(--red), var(--orange), var(--gold), var(--cyan));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            line-height: 1.2;
+        }
+
+        .welcome p {
+            font-size: 0.95rem; color: var(--muted);
+            max-width: 500px; line-height: 1.7;
+        }
+
+        .welcome p strong { color: var(--cyan); font-weight: 600; }
+
+        .suggestions {
+            display: flex; flex-wrap: wrap;
+            gap: 10px; justify-content: center;
+            max-width: 720px; margin-top: 8px;
+        }
+
+        .suggestion {
+            padding: 9px 18px; border-radius: 25px;
+            font-size: 0.82rem; cursor: pointer;
+            font-weight: 500; transition: all 0.25s;
+            border: 1px solid; letter-spacing: 0.3px;
+        }
+
+        .s1 { background: rgba(255,45,85,0.1);   border-color: rgba(255,45,85,0.35);   color: var(--red);    }
+        .s2 { background: rgba(255,107,53,0.1);  border-color: rgba(255,107,53,0.35);  color: var(--orange); }
+        .s3 { background: rgba(255,215,0,0.1);   border-color: rgba(255,215,0,0.35);   color: var(--gold);   }
+        .s4 { background: rgba(0,245,255,0.1);   border-color: rgba(0,245,255,0.35);   color: var(--cyan);   }
+        .s5 { background: rgba(65,105,225,0.1);  border-color: rgba(65,105,225,0.35);  color: #7b9ff5;       }
+        .s6 { background: rgba(255,105,180,0.1); border-color: rgba(255,105,180,0.35); color: var(--pink);   }
+        .s7 { background: rgba(57,255,20,0.1);   border-color: rgba(57,255,20,0.35);   color: var(--green);  }
+        .s8 { background: rgba(255,215,0,0.1);   border-color: rgba(255,215,0,0.35);   color: var(--gold);   }
+
+        .suggestion:hover {
+            transform: translateY(-3px) scale(1.04);
+            filter: brightness(1.3);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+        }
+
+        /* ── MESSAGES ── */
+        .message {
+            display: flex; gap: 14px;
+            max-width: 88%;
+            animation: msgIn 0.35s cubic-bezier(0.34,1.56,0.64,1);
+        }
+
+        @keyframes msgIn {
+            from { opacity: 0; transform: translateY(15px) scale(0.97); }
+            to   { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .message.user { margin-left: auto; flex-direction: row-reverse; }
+
+        .avatar {
+            width: 38px; height: 38px; border-radius: 12px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.1rem; flex-shrink: 0;
+        }
+
+        .ai-av {
+            background: linear-gradient(135deg, var(--red), var(--orange));
+            box-shadow: 0 0 20px rgba(255,45,85,0.35);
+        }
+
+        .user-av {
+            background: linear-gradient(135deg, var(--cyan), var(--blue));
+            box-shadow: 0 0 20px rgba(0,245,255,0.25);
+        }
+
+        .message-content { display: flex; flex-direction: column; gap: 10px; }
+
+        .bubble {
+            padding: 14px 18px; border-radius: 16px;
+            line-height: 1.75; font-size: 0.93rem;
+        }
+
+        .ai .bubble {
+            background: var(--dark3);
+            border: 1px solid rgba(255,255,255,0.07);
+            border-radius: 4px 16px 16px 16px;
+            color: #ddd;
+            box-shadow: 0 4px 24px rgba(0,0,0,0.3);
+        }
+
+        .user .bubble {
+            background: linear-gradient(135deg, rgba(255,45,85,0.2), rgba(255,107,53,0.15));
+            border: 1px solid rgba(255,45,85,0.3);
+            border-radius: 16px 4px 16px 16px;
+            color: #f0f0f0;
+        }
+
+        /* Message formatting */
+        .list-item {
+            display: flex; gap: 10px;
+            padding: 8px 12px; margin: 5px 0;
+            background: rgba(255,255,255,0.03);
+            border-radius: 10px; border-left: 3px solid;
+            line-height: 1.6; align-items: flex-start;
+        }
+
+        .list-num {
+            font-family: 'Cinzel', serif;
+            font-weight: 700; font-size: 0.85rem;
+            min-width: 22px; padding-top: 1px;
+        }
+
+        .section-title {
+            font-weight: 700; font-size: 0.82rem;
+            text-transform: uppercase; letter-spacing: 1.5px;
+            margin: 12px 0 6px 0; padding-bottom: 6px;
+            border-bottom: 1px solid rgba(255,255,255,0.08);
+            color: var(--orange);
+        }
+
+        /* Anime image card */
+        .anime-card {
+            border-radius: 14px; overflow: hidden;
+            max-width: 160px;
+            border: 1px solid rgba(255,255,255,0.08);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+        }
+
+        .anime-card img {
+            width: 100%; height: 240px;
+            object-fit: cover; display: block;
+            transition: transform 0.4s ease;
+        }
+
+        .anime-card:hover img { transform: scale(1.05); }
+
+        /* ── CHART ── */
+        .chart-container {
+            background: var(--dark3);
+            border: 1px solid rgba(255,255,255,0.07);
+            border-radius: 16px;
+            padding: 20px;
+            max-width: 680px;
+            width: 100%;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+
+        .chart-title {
+            font-family: 'Cinzel', serif;
+            font-size: 0.88rem; font-weight: 700;
+            color: var(--gold);
+            margin-bottom: 16px;
+            text-align: center;
+            letter-spacing: 1px;
+        }
+
+        .chart-canvas-wrapper {
+            position: relative;
+            height: 460px;
+        }
+
+        /* ── SCHEDULE ── */
+        .schedule-container {
+            background: var(--dark3);
+            border: 1px solid rgba(255,255,255,0.07);
+            border-radius: 16px;
+            padding: 20px;
+            max-width: 680px;
+            width: 100%;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+        }
+
+        .schedule-header {
+            font-family: 'Cinzel', serif;
+            font-size: 0.9rem; font-weight: 700;
+            color: var(--cyan);
+            margin-bottom: 16px;
+            text-align: center;
+            letter-spacing: 1px;
+            padding-bottom: 10px;
+            border-bottom: 1px solid rgba(0,245,255,0.2);
+        }
+
+        .schedule-item {
+            display: flex; align-items: center; gap: 12px;
+            padding: 10px 12px; margin: 6px 0;
+            background: rgba(255,255,255,0.03);
+            border-radius: 10px;
+            border-left: 3px solid var(--cyan);
+            transition: background 0.2s;
+        }
+
+        .schedule-item:hover { background: rgba(0,245,255,0.05); }
+
+        .schedule-thumb {
+            width: 45px; height: 45px;
+            border-radius: 8px; object-fit: cover;
+            flex-shrink: 0;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+
+        .schedule-info { flex: 1; min-width: 0; }
+
+        .schedule-title {
+            font-weight: 600; font-size: 0.88rem;
+            color: #e0e0e0; margin-bottom: 3px;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+
+        .schedule-meta {
+            font-size: 0.75rem; color: var(--muted);
+            display: flex; gap: 10px;
+            flex-wrap: wrap; align-items: center;
+        }
+
+        /* ── TYPING ── */
+        .typing { display: flex; gap: 14px; animation: msgIn 0.3s ease; }
+
+        .typing-bubble {
+            background: var(--dark3);
+            border: 1px solid rgba(255,255,255,0.07);
+            padding: 14px 20px;
+            border-radius: 4px 16px 16px 16px;
+            display: flex; gap: 6px; align-items: center;
+        }
+
+        .dot {
+            width: 7px; height: 7px; border-radius: 50%;
+            animation: bounce 1.3s infinite;
+        }
+
+        .dot:nth-child(1) { background: var(--red);    animation-delay: 0s;    }
+        .dot:nth-child(2) { background: var(--orange);  animation-delay: 0.15s; }
+        .dot:nth-child(3) { background: var(--gold);    animation-delay: 0.3s;  }
+
+        @keyframes bounce {
+            0%,60%,100% { transform: translateY(0) scale(1); }
+            30%          { transform: translateY(-8px) scale(1.2); }
+        }
+
+        /* ── INPUT ── */
+        .input-area {
+            position: relative; z-index: 10;
+            background: rgba(5,5,8,0.95);
+            backdrop-filter: blur(20px);
+            padding: 16px 24px;
+            border-top: 1px solid rgba(255,255,255,0.05);
+            display: flex; gap: 12px; align-items: center;
+        }
+
+        .input-area::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; right: 0; height: 1px;
+            background: linear-gradient(90deg,
+                transparent 0%, var(--red) 20%, var(--gold) 50%,
+                var(--cyan) 80%, transparent 100%);
+            opacity: 0.4;
+        }
+
+        .input-wrapper { flex: 1; position: relative; }
+
+        .input-wrapper::before {
+            content: '';
+            position: absolute; inset: -1px;
+            border-radius: 28px;
+            background: linear-gradient(135deg, var(--red), var(--orange), var(--gold), var(--cyan));
+            opacity: 0; transition: opacity 0.3s; z-index: -1;
+        }
+
+        .input-wrapper:focus-within::before { opacity: 0.5; }
+
+        .input-wrapper input {
+            width: 100%;
+            background: var(--dark2);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 26px;
+            padding: 13px 22px;
+            color: var(--text);
+            font-size: 0.93rem;
+            font-family: 'Outfit', sans-serif;
+            outline: none;
+            transition: background 0.3s;
+        }
+
+        .input-wrapper input:focus { background: var(--dark3); border-color: transparent; }
+        .input-wrapper input::placeholder { color: #444; }
+
+        .send-btn {
+            width: 48px; height: 48px;
+            border-radius: 14px; border: none;
+            background: linear-gradient(135deg, var(--red), var(--orange));
+            cursor: pointer; font-size: 1.1rem;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.25s;
+            box-shadow: 0 4px 20px rgba(255,45,85,0.35);
+            flex-shrink: 0;
+        }
+
+        .send-btn:hover {
+            transform: scale(1.08) rotate(-5deg);
+            box-shadow: 0 6px 28px rgba(255,45,85,0.55);
+        }
+
+        .send-btn:active { transform: scale(0.95); }
+
+        /* ── MOBILE RESPONSIVE ── */
+        @media (max-width: 768px) {
+            .header { padding: 0 14px; height: 56px; }
+            .logo-sub { display: none; }
+            .logo-text { font-size: 1.1rem; letter-spacing: 1px; }
+            .logo-icon { width: 34px; height: 34px; font-size: 1.1rem; }
+
+            /* Hide genre badge on small screens */
+            .badge-genres { display: none; }
+
+            /* Shrink entries badge */
+            .badge-entries { padding: 4px 8px; font-size: 0.65rem; }
+
+            /* Auth nav compact */
+            .nav-btn { padding: 4px 8px; font-size: 0.65rem; gap: 4px; }
+            .nav-btn span.btn-label { display: none; }
+
+            .chat-container { padding: 14px; gap: 14px; }
+
+            .welcome { min-height: 55vh; gap: 14px; }
+            .welcome-icon { font-size: 2.8rem; }
+            .welcome h2 { font-size: 1.5rem; }
+            .welcome p { font-size: 0.85rem; }
+
+            .suggestions { gap: 8px; }
+            .suggestion { padding: 7px 13px; font-size: 0.76rem; }
+
+            .message { max-width: 95%; gap: 8px; }
+            .avatar { width: 30px; height: 30px; font-size: 0.9rem; border-radius: 8px; }
+            .bubble { padding: 11px 14px; font-size: 0.88rem; }
+
+            .chart-container { padding: 14px; }
+            .chart-canvas-wrapper { height: 300px; }
+
+            .schedule-container { padding: 14px; }
+            .schedule-thumb { width: 36px; height: 36px; }
+
+            .input-area { padding: 12px 14px; gap: 8px; }
+            .input-wrapper input { padding: 11px 16px; font-size: 0.88rem; }
+            .send-btn { width: 42px; height: 42px; border-radius: 12px; }
+
+            .anime-card { max-width: 120px; }
+            .anime-card img { height: 180px; }
+        }
+
+        @media (max-width: 480px) {
+            .badge-entries { display: none; }
+            .welcome h2 { font-size: 1.3rem; }
+            .suggestions { gap: 6px; }
+            .suggestion { padding: 6px 11px; font-size: 0.72rem; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="particles" id="particles"></div>
+
+<!-- Header -->
+<div class="header">
+    <div class="logo-area">
+        <div class="logo-icon">⛩️</div>
+        <div>
+            <div class="logo-text">KamiAI</div>
+            <div class="logo-sub">God of Anime & Manga Knowledge</div>
+        </div>
+    </div>
+    <div class="header-right">
+        <div class="badge badge-entries">
+            <div class="status-dot"></div>
+            <span id="entries-badge">📚 Loading...</span>
+        </div>
+        <div class="badge badge-genres">🎭 <span id="genres-badge">Loading...</span></div>
+        <button id="pwa-install-btn" onclick="installPWA()" style="display:none;align-items:center;gap:6px;background:linear-gradient(135deg,#ff6b35,#ff2d55);border:none;color:#fff;padding:7px 14px;border-radius:20px;font-size:0.78rem;cursor:pointer;font-weight:600">
+            📲 Install App
+        </button>
+        <div class="auth-nav" id="auth-nav"></div>
+    </div>
+</div>
+
+<!-- Chat -->
+<div class="chat-container" id="chat">
+    <div class="welcome">
+        <div class="welcome-icon">⛩️</div>
+        <h2>Konnichiwa, Nakama!</h2>
+        <p>
+            I am <strong>KamiAI</strong> — your ultimate anime & manga companion.<br>
+            <strong id="total-entries">162,266</strong> entries. Every genre. Every season. Ask anything.
+        </p>
+        <div class="suggestions">
+            <div class="suggestion s1" onclick="sendSuggestion(this)">🔥 Recommend action anime</div>
+            <div class="suggestion s2" onclick="sendSuggestion(this)">📺 Tell me about AOT</div>
+            <div class="suggestion s3" onclick="sendSuggestion(this)">⭐ Show me top rated anime</div>
+            <div class="suggestion s4" onclick="sendSuggestion(this)">📖 Best romance manga</div>
+            <div class="suggestion s5" onclick="sendSuggestion(this)">🌀 Isekai recommendations</div>
+            <div class="suggestion s6" onclick="sendSuggestion(this)">😂 Funny anime</div>
+            <div class="suggestion s7" onclick="sendSuggestion(this)">📊 Genre distribution</div>
+            <div class="suggestion s8" onclick="sendSuggestion(this)">📅 What anime is airing today</div>
+            <div class="suggestion s1" onclick="sendSuggestion(this)">🔥 What anime is trending now</div>
+            <div class="suggestion s2" onclick="sendSuggestion(this)">🌸 This season anime</div>
+        </div>
+
+        <!-- Trending Strip -->
+        <div id="trending-strip" style="margin-top:18px;display:none">
+            <div style="font-size:0.72rem;text-transform:uppercase;letter-spacing:2px;color:#555;margin-bottom:10px">🔥 Trending Now</div>
+            <div id="trending-cards" style="display:flex;gap:10px;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin"></div>
+        </div>
+    </div>
+</div>
+
+<!-- Input -->
+<div style="text-align:center;font-size:0.7rem;color:#444;padding:4px 0 2px">
+    💬 Chats may be logged for safety & improvement purposes
+</div>
+<div class="input-area">
+    <div class="input-wrapper">
+        <input
+            type="text"
+            id="message-input"
+            placeholder="Ask me anything about anime or manga... ⛩️"
+            onkeypress="handleKeyPress(event)"
+        />
+    </div>
+    <button class="send-btn" onclick="sendMessage()">🚀</button>
+</div>
+
+<script>
+    const sessionId = Math.random().toString(36).substr(2, 9);
+    // ── Load Trending Strip ──
+    async function loadTrending() {
+        try {
+            const r    = await fetch('/api/trending');
+            const data = await r.json();
+            if (!data.trending || !data.trending.length) return;
+
+            const strip = document.getElementById('trending-strip');
+            const cards = document.getElementById('trending-cards');
+            strip.style.display = 'block';
+
+            cards.innerHTML = data.trending.map((a, i) => {
+                const title  = a.title?.english || a.title?.romaji || 'Unknown';
+                const score  = a.averageScore ? `⭐ ${(a.averageScore/10).toFixed(1)}` : '';
+                const genre  = a.genres?.[0] || '';
+                const img    = a.coverImage?.medium || '';
+                return `
+                <a href="${a.siteUrl}" target="_blank" style="text-decoration:none;flex-shrink:0">
+                    <div style="width:90px;background:#111;border:1px solid #222;border-radius:10px;overflow:hidden;transition:transform 0.2s;cursor:pointer" onmouseover="this.style.transform='translateY(-4px)'" onmouseout="this.style.transform='none'">
+                        ${img ? `<img src="${img}" style="width:100%;height:120px;object-fit:cover" loading="lazy">` : '<div style="width:100%;height:120px;background:#1a1a1a;display:flex;align-items:center;justify-content:center;font-size:1.5rem">⛩️</div>'}
+                        <div style="padding:6px">
+                            <div style="font-size:0.62rem;font-weight:700;color:#eee;line-height:1.2;margin-bottom:3px">${title.substring(0,30)}${title.length>30?'...':''}</div>
+                            <div style="font-size:0.55rem;color:#00f5ff">${score}</div>
+                            <div style="font-size:0.55rem;color:#666">${genre}</div>
+                        </div>
+                    </div>
+                </a>`;
+            }).join('');
+        } catch(e) {}
+    }
+
+    loadTrending();
+
+
+
+    // Particles
+    const particleColors = ['#ff2d55','#ff6b35','#ffd700','#00f5ff','#4169e1','#ff69b4','#39ff14'];
+    const pContainer = document.getElementById('particles');
+    for (let i = 0; i < 40; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        p.style.cssText = `
+            left: ${Math.random() * 100}%;
+            background: ${particleColors[Math.floor(Math.random() * particleColors.length)]};
+            width: ${Math.random() * 3 + 1}px;
+            height: ${Math.random() * 3 + 1}px;
+            animation-duration: ${Math.random() * 15 + 10}s;
+            animation-delay: ${Math.random() * 10}s;
+        `;
+        pContainer.appendChild(p);
+    }
+
+    // Load stats
+    fetch('/stats').then(r => r.json()).then(data => {
+        document.getElementById('entries-badge').textContent = `${data.total_entries.toLocaleString()} entries`;
+        document.getElementById('genres-badge').textContent  = `${data.genres} genres`;
+        document.getElementById('total-entries').textContent = data.total_entries.toLocaleString();
+    }).catch(() => {});
+
+    // Load auth state → render nav buttons
+    fetch('/auth/me').then(r => r.json()).then(user => {
+        const nav = document.getElementById('auth-nav');
+        if (user.logged_in) {
+            const avatarHtml = user.avatar
+                ? `<img src="${user.avatar}" alt="${user.username}">`
+                : '⛩️';
+            nav.innerHTML = `
+                <a href="/dashboard" class="nav-btn nav-btn-user">
+                    ${avatarHtml}
+                    <span class="btn-label">${user.username}</span>
+                </a>
+                ${user.is_admin ? `<a href="/admin" class="nav-btn nav-btn-admin">🛡️ <span class="btn-label">Admin</span></a>` : ''}
+            `;
+        } else {
+            nav.innerHTML = `
+                <a href="/auth/login" class="nav-btn nav-btn-discord">
+                    🔐 <span class="btn-label">Login</span>
+                </a>
+            `;
+        }
+    }).catch(() => {});
+
+    function handleKeyPress(e) { if (e.key === 'Enter') sendMessage(); }
+
+    function sendSuggestion(el) {
+        const text = el.textContent.replace(/^\S+\s/, '').trim();
+        document.getElementById('message-input').value = text;
+        sendMessage();
+    }
+
+    // ── Chart colors ──
+    const colorSchemes = {
+        gold:     ['#ffd700','#ffb300','#ff8c00','#ff6b35','#ff4500','#ff2d55','#e91e8c','#9c27b0','#673ab7','#3f51b5','#2196f3','#00bcd4','#009688','#4caf50','#8bc34a'],
+        rainbow:  ['#ff2d55','#ff6b35','#ffd700','#39ff14','#00f5ff','#4169e1','#ff69b4','#9c27b0','#ff8c00','#00bcd4','#e91e8c','#8bc34a'],
+        cyan:     ['#00f5ff','#00d4e0','#00b3c0','#0092a0','#007180','#005060','#003f50'],
+        blue:     ['#4169e1','#2196f3','#00bcd4','#0097a7','#5c6bc0','#3949ab','#283593','#1a237e','#006064','#00838f','#0097a7','#00acc1','#00bcd4','#26c6da','#4dd0e1'],
+        green:    ['#39ff14','#00e676','#69f0ae','#b9f6ca','#ccff90','#f4ff81','#ffff8d','#ffe57f','#ffd180','#ffab40','#ff6d00','#dd2c00','#ff3d00','#ff6e40','#ff9e80'],
+        orange:   ['#ff6b35','#ff8c00','#ffa000','#ffb300','#ffc107','#ffd54f','#ffe082','#ffecb3','#fff8e1','#ff6f00','#e65100','#bf360c','#dd2c00','#ff3d00','#ff6e40'],
+        seasonal: ['#4169e1','#ff69b4','#ff6b35','#ffd700'],
+        compare:  ['#ff2d55','#00f5ff']
+    };
+
+    // ── Render Chart ──
+    function renderChart(chartData) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'chart-container';
+
+        const title = document.createElement('div');
+        title.className = 'chart-title';
+        title.textContent = chartData.title;
+
+        const canvasWrapper = document.createElement('div');
+        canvasWrapper.className = 'chart-canvas-wrapper';
+        const canvas = document.createElement('canvas');
+        canvasWrapper.appendChild(canvas);
+        wrapper.appendChild(title);
+        wrapper.appendChild(canvasWrapper);
+
+        const colors = colorSchemes[chartData.color_scheme] || colorSchemes.rainbow;
+        Chart.defaults.color = '#666';
+        Chart.defaults.borderColor = 'rgba(255,255,255,0.05)';
+
+        const tooltipDefaults = {
+            backgroundColor: '#12121f', titleColor: '#ffd700',
+            bodyColor: '#ccc', borderColor: 'rgba(255,215,0,0.2)',
+            borderWidth: 1, padding: 10, cornerRadius: 8
+        };
+
+        if (chartData.type === 'bar') {
+            new Chart(canvas, {
+                type: 'bar',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [{
+                        data: chartData.values,
+                        backgroundColor: chartData.labels.map((_, i) => colors[i % colors.length] + 'bb'),
+                        borderColor:     chartData.labels.map((_, i) => colors[i % colors.length]),
+                        borderWidth: 1, borderRadius: 8, borderSkipped: false,
+                    }]
+                },
+                options: {
+                    indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: { ...tooltipDefaults, callbacks: { label: (ctx) => ` ${ctx.parsed.x.toFixed(1)}` } }
+                    },
+                    scales: {
+                        x: { min: chartData.min_value || 0, grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#555', font: { size: 11 } } },
+                        y: { grid: { display: false }, ticks: { color: '#ccc', font: { size: 11, weight: '500' }, crossAlign: 'far' } }
+                    }
+                }
+            });
+        } else if (chartData.type === 'pie') {
+            new Chart(canvas, {
+                type: 'doughnut',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [{ data: chartData.values, backgroundColor: colors.map(c => c + 'bb'), borderColor: colors, borderWidth: 1, hoverOffset: 10 }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'right', labels: { color: '#666', font: { size: 11 }, padding: 12 } },
+                        tooltip: tooltipDefaults
+                    },
+                    cutout: '55%'
+                }
+            });
+        } else if (chartData.type === 'line') {
+            new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [{
+                        data: chartData.values, borderColor: colors[0],
+                        backgroundColor: colors[0] + '22', borderWidth: 2,
+                        pointBackgroundColor: colors[0], pointRadius: 3, tension: 0.4, fill: true
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { display: false }, tooltip: tooltipDefaults },
+                    scales: {
+                        y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#555' } },
+                        x: { grid: { display: false }, ticks: { color: '#555', maxTicksLimit: 12, font: { size: 10 } } }
+                    }
+                }
+            });
+        } else if (chartData.type === 'compare') {
+            new Chart(canvas, {
+                type: 'bar',
+                data: {
+                    labels: chartData.labels,
+                    datasets: [
+                        { label: chartData.anime1.name, data: chartData.anime1.values, backgroundColor: '#ff2d55bb', borderColor: '#ff2d55', borderWidth: 1, borderRadius: 6 },
+                        { label: chartData.anime2.name, data: chartData.anime2.values, backgroundColor: '#00f5ffbb', borderColor: '#00f5ff', borderWidth: 1, borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { labels: { color: '#888' } }, tooltip: tooltipDefaults },
+                    scales: {
+                        y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#555' } },
+                        x: { grid: { display: false }, ticks: { color: '#555' } }
+                    }
+                }
+            });
+        }
+
+        return wrapper;
+    }
+
+    // ── Render Schedule ──
+    function renderSchedule(scheduleData) {
+        const wrapper = document.createElement('div');
+        wrapper.className = 'schedule-container';
+
+        const header = document.createElement('div');
+        header.className = 'schedule-header';
+        header.textContent = `📅 Airing This ${scheduleData.day} — ${scheduleData.anime.length} Anime`;
+        wrapper.appendChild(header);
+
+        const colors = ['#ff2d55','#ff6b35','#ffd700','#00f5ff','#4169e1','#ff69b4','#39ff14'];
+
+        scheduleData.anime.forEach((anime, i) => {
+            const color = colors[i % colors.length];
+            const item  = document.createElement('div');
+            item.className = 'schedule-item';
+            item.style.borderLeftColor = color;
+            item.innerHTML = `
+                ${anime.image ? `<img class="schedule-thumb" src="${anime.image}" alt="${anime.title}" onerror="this.style.display='none'"/>` : ''}
+                <div class="schedule-info">
+                    <div class="schedule-title">
+                        ${anime.url ? `<a href="${anime.url}" target="_blank" style="color:${color};text-decoration:none;">${anime.title}</a>` : anime.title}
+                    </div>
+                    <div class="schedule-meta">
+                        <span style="color:${color};font-weight:600;">🕐 ${anime.airing_time || '??:??'}</span>
+                        <span>📺 Ep ${anime.episode}</span>
+                        ${anime.rating && anime.rating !== 'N/A' ? `<span style="color:var(--gold);">⭐ ${anime.rating}</span>` : ''}
+                        <span>${anime.type || 'TV'}</span>
+                        ${anime.url ? `<a href="${anime.url}" target="_blank" style="color:${color};font-size:0.72rem;text-decoration:none;">AniList ↗</a>` : ''}
+                    </div>
+                </div>`;
+            wrapper.appendChild(item);
+        });
+
+        return wrapper;
+    }
+
+    // ── Format message text ──
+    const listColors = ['#ff2d55','#ff6b35','#ffd700','#00f5ff','#4169e1','#ff69b4','#39ff14'];
+    let colorIdx = 0;
+
+    function formatMessage(content) {
+        colorIdx = 0;
+        let f = content;
+
+        f = f.replace(/^(\d+)\.\s+\*\*(.*?)\*\*\s*(.*?)$/gm, (_, num, title, rest) => {
+            const color = listColors[colorIdx++ % listColors.length];
+            return `<div class="list-item" style="border-color:${color}">
+                <span class="list-num" style="color:${color}">${num}.</span>
+                <span><span style="color:${color};font-weight:700">${title}</span>${rest ? ` <span style="color:#aaa;font-size:0.88rem">${rest}</span>` : ''}</span>
+            </div>`;
+        });
+
+        f = f.replace(/\*\*(.*?)\*\*/g, '<strong style="color:#ffd700;font-weight:700">$1</strong>');
+
+        f = f.replace(/^[-•]\s+(.+)$/gm, (_, text) => {
+            const color = listColors[colorIdx++ % listColors.length];
+            return `<div class="list-item" style="border-color:${color}">
+                <span style="color:${color}">◆</span>
+                <span>${text}</span>
+            </div>`;
+        });
+
+        f = f.replace(/^([A-Z][^:\n]{2,40}:)$/gm, '<div class="section-title">$1</div>');
+        f = f.replace(/\n\n/g, '<br><br>');
+        f = f.replace(/\n/g, '<br>');
+
+        return f;
+    }
+
+    // ── Add message ──
+    function addMessage(content, isUser, imageUrl = null, chartData = null, scheduleData = null) {
+        const chat    = document.getElementById('chat');
+        const welcome = chat.querySelector('.welcome');
+        if (welcome) welcome.remove();
+
+        const div = document.createElement('div');
+        div.className = `message ${isUser ? 'user' : 'ai'}`;
+
+        let imageHtml = '';
+        if (imageUrl) {
+            imageHtml = `<div class="anime-card">
+                <img src="${imageUrl}" alt="Cover" onerror="this.parentElement.style.display='none'"/>
+            </div>`;
+        }
+
+        div.innerHTML = `
+            <div class="avatar ${isUser ? 'user-av' : 'ai-av'}">${isUser ? '👤' : '⛩️'}</div>
+            <div class="message-content">
+                ${imageHtml}
+                <div class="bubble">${isUser ? content : formatMessage(content)}</div>
+            </div>`;
+
+        chat.appendChild(div);
+
+        if (chartData) {
+            div.querySelector('.message-content').appendChild(renderChart(chartData));
+        }
+        if (scheduleData) {
+            div.querySelector('.message-content').appendChild(renderSchedule(scheduleData));
+        }
+
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    function showTyping() {
+        const chat = document.getElementById('chat');
+        const div  = document.createElement('div');
+        div.className = 'typing';
+        div.id = 'typing-indicator';
+        div.innerHTML = `
+            <div class="avatar ai-av">⛩️</div>
+            <div class="typing-bubble">
+                <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+            </div>`;
+        chat.appendChild(div);
+        chat.scrollTop = chat.scrollHeight;
+    }
+
+    function hideTyping() {
+        const t = document.getElementById('typing-indicator');
+        if (t) t.remove();
+    }
+
+    async function sendMessage() {
+        const input   = document.getElementById('message-input');
+        const message = input.value.trim();
+        if (!message) return;
+        input.value = '';
+        addMessage(message, true);
+        showTyping();
+        try {
+            const res  = await fetch('/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message, session_id: sessionId })
+            });
+            const data = await res.json();
+            hideTyping();
+            addMessage(data.answer, false, data.image_url, data.chart_data, data.schedule_data);
+        } catch {
+            hideTyping();
+            addMessage('Gomen nasai! 😅 Something went wrong. Please try again!', false);
+        }
+    }
+</script>
+<script>
+    // PWA Service Worker Registration
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+            navigator.serviceWorker.register('/sw.js')
+                .then(reg => console.log('⛩️ KamiAI SW registered'))
+                .catch(err => console.log('SW error:', err));
+        });
+    }
+
+    // PWA Install prompt
+    let deferredPrompt;
+    window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredPrompt = e;
+        // Show install button if it exists
+        const installBtn = document.getElementById('pwa-install-btn');
+        if (installBtn) installBtn.style.display = 'flex';
+    });
+
+    function installPWA() {
+        if (deferredPrompt) {
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then(() => { deferredPrompt = null; });
+        }
+    }
+</script>
+</body>
+</html>

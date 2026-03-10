@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#ff6b35">
+<meta name="description" content="KamiAI — The God of Anime & Manga Knowledge. 162,266 entries. Every genre. Every season.">
+<title>KamiAI — God of Anime & Manga</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel+Decorative:wght@400;700;900&family=Outfit:wght@300;400;500;600&family=Noto+Sans+JP:wght@300;400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{margin:0;padding:0;box-sizing:border-box}html{scroll-behavior:smooth}
+:root{--orange:#ff6b35;--red:#ff2d55;--gold:#ffd700;--cyan:#00f5ff;--bg:#06060f;--surface:#111124;--border:rgba(255,107,53,0.15);--text:#e8e8f0;--muted:#555570;--font:'Outfit',sans-serif;--hero:'Cinzel Decorative',serif;--jp:'Noto Sans JP',sans-serif}
+body{background:var(--bg);color:var(--text);font-family:var(--font);overflow-x:hidden;cursor:none}
+#cursor{position:fixed;width:12px;height:12px;background:var(--orange);border-radius:50%;pointer-events:none;z-index:9999;transform:translate(-50%,-50%);transition:width .2s,height .2s,background .2s;mix-blend-mode:screen}
+#cursor-ring{position:fixed;width:36px;height:36px;border:1.5px solid rgba(255,107,53,.5);border-radius:50%;pointer-events:none;z-index:9998;transform:translate(-50%,-50%);transition:width .3s,height .3s,border-color .3s}
+.cursor-hover #cursor{width:20px;height:20px;background:var(--gold)}
+.cursor-hover #cursor-ring{width:56px;height:56px;border-color:rgba(255,215,0,.4)}
+.cursor-click #cursor{transform:translate(-50%,-50%) scale(.6)}
+#mouse-glow{position:fixed;width:500px;height:500px;border-radius:50%;background:radial-gradient(circle,rgba(255,107,53,.06) 0%,transparent 70%);pointer-events:none;z-index:1;transform:translate(-50%,-50%);transition:left .15s ease,top .15s ease}
+body::before{content:'';position:fixed;inset:0;background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");pointer-events:none;z-index:1000;opacity:.4}
+::-webkit-scrollbar{width:3px}::-webkit-scrollbar-track{background:var(--bg)}::-webkit-scrollbar-thumb{background:var(--orange);border-radius:2px}
+
+nav{position:fixed;top:0;left:0;right:0;z-index:900;padding:18px 48px;display:flex;align-items:center;justify-content:space-between;background:linear-gradient(180deg,rgba(6,6,15,.96) 0%,transparent 100%);backdrop-filter:blur(10px);border-bottom:1px solid transparent;transition:border-color .3s,background .3s}
+nav.scrolled{border-bottom-color:var(--border);background:rgba(6,6,15,.97)}
+.nav-logo{display:flex;align-items:center;gap:10px;text-decoration:none}
+.nav-logo-icon{font-size:1.4rem;filter:drop-shadow(0 0 8px rgba(255,107,53,.6));transition:transform .3s,filter .3s}
+.nav-logo:hover .nav-logo-icon{transform:rotate(-10deg) scale(1.2);filter:drop-shadow(0 0 16px rgba(255,107,53,.9))}
+.nav-logo-text{font-family:var(--hero);font-size:1.1rem;color:var(--text);letter-spacing:2px}
+.nav-links{display:flex;gap:32px;list-style:none}
+.nav-links a{color:var(--muted);text-decoration:none;font-size:.85rem;font-weight:500;letter-spacing:1px;text-transform:uppercase;transition:color .2s;position:relative}
+.nav-links a::after{content:'';position:absolute;bottom:-4px;left:0;width:0;height:1px;background:var(--orange);transition:width .3s}
+.nav-links a:hover{color:var(--text)}
+.nav-links a:hover::after{width:100%}
+.nav-cta{background:linear-gradient(135deg,var(--orange),var(--red));color:#fff!important;padding:9px 22px;border-radius:25px;font-weight:600!important;position:relative;overflow:hidden;transition:box-shadow .3s}
+.nav-cta::before{content:'';position:absolute;inset:0;background:linear-gradient(135deg,var(--red),var(--orange));opacity:0;transition:opacity .3s}
+.nav-cta:hover{box-shadow:0 8px 24px rgba(255,107,53,.4)}
+.nav-cta:hover::before{opacity:1}
+.nav-cta span{position:relative;z-index:1}
+
+.hero{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:120px 24px 80px;position:relative;overflow:hidden}
+.hero-orb{position:absolute;top:50%;left:50%;transform:translate(-50%,-55%);width:900px;height:900px;background:radial-gradient(ellipse,rgba(255,107,53,.07) 0%,rgba(255,45,85,.03) 40%,transparent 70%);pointer-events:none;animation:orbPulse 6s ease-in-out infinite}
+@keyframes orbPulse{0%,100%{transform:translate(-50%,-55%) scale(1);opacity:1}50%{transform:translate(-50%,-55%) scale(1.1);opacity:.7}}
+.hero-kanji{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.hero-kanji span{position:absolute;font-family:var(--jp);color:rgba(255,107,53,.04);font-weight:700;animation:floatKanji linear infinite;user-select:none;cursor:none;transition:color .3s}
+.hero-kanji span:hover{color:rgba(255,107,53,.2)!important}
+@keyframes floatKanji{from{transform:translateY(110vh) rotate(-10deg);opacity:0}5%{opacity:1}95%{opacity:1}to{transform:translateY(-10vh) rotate(10deg);opacity:0}}
+.hero-badge{display:inline-flex;align-items:center;gap:8px;background:rgba(255,107,53,.1);border:1px solid rgba(255,107,53,.3);padding:7px 18px;border-radius:25px;font-size:.78rem;font-weight:500;letter-spacing:2px;text-transform:uppercase;color:var(--orange);margin-bottom:32px;animation:fadeUp .8s ease both;transition:background .3s,border-color .3s,transform .2s;cursor:none}
+.hero-badge:hover{background:rgba(255,107,53,.18);border-color:rgba(255,107,53,.6);transform:scale(1.05)}
+.badge-dot{width:6px;height:6px;background:var(--orange);border-radius:50%;animation:pulseDot 2s infinite}
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1);box-shadow:0 0 0 0 rgba(255,107,53,.5)}50%{opacity:.7;transform:scale(.8);box-shadow:0 0 0 6px rgba(255,107,53,0)}}
+.hero-title{font-family:var(--hero);font-size:clamp(3rem,9vw,7.5rem);font-weight:900;line-height:1;letter-spacing:-2px;margin-bottom:8px;animation:fadeUp .8s .1s ease both}
+.hero-title-main{background:linear-gradient(135deg,#fff 0%,#ffd700 40%,var(--orange) 70%,var(--red) 100%);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;filter:drop-shadow(0 0 40px rgba(255,107,53,.3));background-size:200% 200%;animation:gradShift 4s ease infinite;transition:filter .3s;display:inline-block}
+@keyframes gradShift{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}
+.hero-title-main:hover{filter:drop-shadow(0 0 60px rgba(255,107,53,.7))}
+.hero-title-sub{display:block;font-family:var(--jp);font-size:clamp(.9rem,2vw,1.3rem);font-weight:300;letter-spacing:8px;color:var(--muted);margin-top:10px;-webkit-text-fill-color:var(--muted);animation:fadeUp .8s .2s ease both}
+.hero-desc{max-width:600px;font-size:clamp(1rem,2vw,1.2rem);font-weight:300;line-height:1.8;color:rgba(232,232,240,.7);margin:28px auto 0;animation:fadeUp .8s .3s ease both}
+.hero-desc strong{color:var(--text);font-weight:600}
+.hero-stats{display:flex;gap:48px;margin:48px 0;animation:fadeUp .8s .4s ease both}
+.hero-stat{text-align:center}
+.hero-stat-num{font-family:var(--hero);font-size:clamp(1.6rem,3vw,2.4rem);font-weight:700;background:linear-gradient(135deg,var(--gold),var(--orange));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;display:block;transition:filter .3s}
+.hero-stat:hover .hero-stat-num{filter:drop-shadow(0 0 12px rgba(255,215,0,.6))}
+.hero-stat-label{font-size:.72rem;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-top:4px}
+.hero-stat-divider{width:1px;height:40px;background:var(--border);align-self:center}
+.hero-cta{display:flex;gap:16px;justify-content:center;flex-wrap:wrap;animation:fadeUp .8s .5s ease both}
+.btn-primary{display:inline-flex;align-items:center;gap:10px;background:linear-gradient(135deg,var(--orange),var(--red));color:#fff;text-decoration:none;padding:16px 36px;border-radius:50px;font-size:1rem;font-weight:600;letter-spacing:.5px;box-shadow:0 8px 32px rgba(255,107,53,.3);position:relative;overflow:hidden;transition:box-shadow .3s;cursor:none}
+.btn-primary::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.25),transparent 60%);opacity:0;transition:opacity .3s;pointer-events:none}
+.btn-primary:hover{box-shadow:0 16px 48px rgba(255,107,53,.5)}
+.btn-primary:hover::after{opacity:1}
+.btn-secondary{display:inline-flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);color:var(--text);text-decoration:none;padding:16px 36px;border-radius:50px;font-size:1rem;font-weight:500;transition:background .3s,border-color .3s,box-shadow .3s;cursor:none;position:relative;overflow:hidden}
+.btn-secondary::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,107,53,.12),transparent 60%);opacity:0;transition:opacity .3s;pointer-events:none}
+.btn-secondary:hover{background:rgba(255,255,255,.08);border-color:rgba(255,107,53,.5);box-shadow:0 8px 32px rgba(255,107,53,.15)}
+.btn-secondary:hover::after{opacity:1}
+.hero-scroll{position:absolute;bottom:32px;left:50%;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;color:var(--muted);font-size:.7rem;letter-spacing:2px;text-transform:uppercase;animation:fadeUp .8s .8s ease both}
+.scroll-line{width:1px;height:40px;background:linear-gradient(180deg,var(--orange),transparent);animation:scrollPulse 2s infinite}
+@keyframes scrollPulse{0%,100%{opacity:.3}50%{opacity:1}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(24px)}to{opacity:1;transform:translateY(0)}}
+
+.preview-section{padding:80px 0;overflow:hidden}
+.preview-inner{max-width:1200px;margin:0 auto;padding:0 48px;margin-bottom:40px}
+.ticker-wrap{display:flex;gap:16px;animation:ticker 30s linear infinite;width:max-content}
+.ticker-wrap:hover{animation-play-state:paused}
+@keyframes ticker{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.ticker-item{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px 20px;white-space:nowrap;font-size:.85rem;color:var(--muted);flex-shrink:0;transition:border-color .3s,color .3s,transform .3s,box-shadow .3s;cursor:none}
+.ticker-item:hover{border-color:rgba(255,107,53,.5);color:var(--text);transform:translateY(-3px) scale(1.02);box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.ticker-item span{color:var(--orange);margin-right:8px}
+
+.commands-section{padding:100px 48px;max-width:1200px;margin:0 auto}
+.section-label{font-size:.72rem;letter-spacing:4px;text-transform:uppercase;color:var(--orange);margin-bottom:16px;display:flex;align-items:center;gap:12px}
+.section-label::after{content:'';flex:1;height:1px;background:var(--border);max-width:60px}
+.section-title{font-family:var(--hero);font-size:clamp(1.8rem,4vw,3rem);font-weight:700;margin-bottom:16px;letter-spacing:-1px}
+.section-desc{color:rgba(232,232,240,.6);font-size:1.05rem;line-height:1.7;max-width:560px;margin-bottom:56px}
+.commands-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px}
+.cmd-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:24px;position:relative;overflow:hidden;transition:border-color .3s,box-shadow .3s;cursor:none;will-change:transform}
+.cmd-card-shine{position:absolute;inset:0;border-radius:16px;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.06),transparent 50%);opacity:0;transition:opacity .3s;pointer-events:none;z-index:1}
+.cmd-card-line{position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,transparent,var(--orange),transparent);opacity:0;transition:opacity .3s;pointer-events:none}
+.cmd-card:hover{border-color:rgba(255,107,53,.4);box-shadow:0 20px 50px rgba(0,0,0,.5)}
+.cmd-card:hover .cmd-card-shine{opacity:1}
+.cmd-card:hover .cmd-card-line{opacity:1}
+.cmd-icon{font-size:1.6rem;margin-bottom:12px;display:block;transition:transform .3s}
+.cmd-card:hover .cmd-icon{transform:scale(1.2) rotate(-5deg)}
+.cmd-name{font-family:'Courier New',monospace;font-size:.9rem;color:var(--cyan);background:rgba(0,245,255,.08);padding:4px 10px;border-radius:6px;display:inline-block;margin-bottom:10px;letter-spacing:.5px;transition:background .3s}
+.cmd-card:hover .cmd-name{background:rgba(0,245,255,.15)}
+.cmd-desc{font-size:.88rem;color:rgba(232,232,240,.55);line-height:1.5;transition:color .3s}
+.cmd-card:hover .cmd-desc{color:rgba(232,232,240,.8)}
+
+.features-section{padding:100px 48px;background:linear-gradient(180deg,transparent,rgba(255,107,53,.02),transparent)}
+.features-inner{max-width:1200px;margin:0 auto}
+.features-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;margin-top:56px;border:1px solid var(--border);border-radius:20px;overflow:hidden}
+.feature-block{padding:40px 32px;background:var(--surface);transition:background .3s;position:relative;overflow:hidden;cursor:none}
+.feature-block::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,107,53,.08),transparent 60%);opacity:0;transition:opacity .3s;pointer-events:none}
+.feature-block:hover{background:#131328}
+.feature-block:hover::after{opacity:1}
+.feature-block+.feature-block{border-left:1px solid var(--border)}
+.feature-block:nth-child(n+4){border-top:1px solid var(--border)}
+.feature-num{font-family:var(--hero);font-size:3rem;color:rgba(255,107,53,.07);font-weight:900;position:absolute;top:16px;right:20px;line-height:1;transition:color .3s,transform .3s}
+.feature-block:hover .feature-num{color:rgba(255,107,53,.15);transform:scale(1.1)}
+.feature-icon{font-size:1.8rem;margin-bottom:16px;display:inline-block;transition:transform .4s cubic-bezier(.34,1.56,.64,1)}
+.feature-block:hover .feature-icon{transform:scale(1.3) rotate(-8deg)}
+.feature-title{font-size:1.05rem;font-weight:600;margin-bottom:10px;transition:color .3s}
+.feature-block:hover .feature-title{color:#fff}
+.feature-desc{font-size:.86rem;color:var(--muted);line-height:1.6;transition:color .3s}
+.feature-block:hover .feature-desc{color:#888899}
+
+.discord-section{padding:100px 48px;text-align:center;position:relative;overflow:hidden}
+.discord-section::before{content:'';position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:800px;height:400px;background:radial-gradient(ellipse,rgba(88,101,242,.07),transparent 70%);pointer-events:none;animation:discordGlow 4s ease-in-out infinite}
+@keyframes discordGlow{0%,100%{opacity:1;transform:translate(-50%,-50%) scale(1)}50%{opacity:.6;transform:translate(-50%,-50%) scale(1.1)}}
+.discord-inner{max-width:680px;margin:0 auto;position:relative}
+.discord-logo{font-size:3.5rem;margin-bottom:24px;display:block;filter:drop-shadow(0 0 20px rgba(88,101,242,.4));animation:floatIcon 3s ease-in-out infinite}
+@keyframes floatIcon{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+.discord-title{font-family:var(--hero);font-size:clamp(1.8rem,4vw,2.8rem);font-weight:700;margin-bottom:16px}
+.discord-desc{font-size:1.05rem;color:rgba(232,232,240,.6);line-height:1.7;margin-bottom:40px}
+.btn-discord{display:inline-flex;align-items:center;gap:10px;background:#5865f2;color:#fff;text-decoration:none;padding:16px 40px;border-radius:50px;font-size:1rem;font-weight:600;box-shadow:0 8px 32px rgba(88,101,242,.3);transition:box-shadow .3s,transform .2s;position:relative;overflow:hidden;cursor:none}
+.btn-discord::after{content:'';position:absolute;inset:0;background:radial-gradient(circle at var(--mx,50%) var(--my,50%),rgba(255,255,255,.2),transparent 60%);opacity:0;transition:opacity .3s;pointer-events:none}
+.btn-discord:hover{box-shadow:0 16px 48px rgba(88,101,242,.5);transform:translateY(-2px)}
+.btn-discord:hover::after{opacity:1}
+
+.ripple{position:absolute;border-radius:50%;background:rgba(255,255,255,.3);transform:scale(0);animation:rippleAnim .6s linear;pointer-events:none;z-index:10}
+@keyframes rippleAnim{to{transform:scale(4);opacity:0}}
+.particle{position:fixed;border-radius:50%;pointer-events:none;z-index:9990;animation:pBurst var(--dur,.8s) ease-out forwards}
+@keyframes pBurst{0%{transform:translate(0,0) scale(1);opacity:1}100%{transform:translate(var(--tx,0px),var(--ty,0px)) scale(0);opacity:0}}
+
+footer{border-top:1px solid var(--border);padding:48px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:24px;max-width:1200px;margin:0 auto}
+.footer-logo{font-family:var(--hero);font-size:1.1rem;color:var(--muted);display:flex;align-items:center;gap:10px;transition:color .3s;cursor:none}
+.footer-logo:hover{color:var(--text)}
+.footer-links{display:flex;gap:32px;list-style:none}
+.footer-links a{color:var(--muted);text-decoration:none;font-size:.85rem;transition:color .2s;position:relative;cursor:none}
+.footer-links a::after{content:'';position:absolute;bottom:-2px;left:0;width:0;height:1px;background:var(--orange);transition:width .3s}
+.footer-links a:hover{color:var(--text)}
+.footer-links a:hover::after{width:100%}
+.footer-copy{font-size:.78rem;color:#333350;width:100%;text-align:center;padding-top:24px;border-top:1px solid rgba(255,255,255,.04)}
+
+@media(max-width:900px){nav{padding:16px 24px}.nav-links{display:none}.commands-section,.features-section,.discord-section{padding:60px 24px}.features-grid{grid-template-columns:1fr}.feature-block+.feature-block{border-left:none;border-top:1px solid var(--border)}.hero-stats{gap:24px}footer{padding:32px 24px;flex-direction:column;align-items:flex-start}body{cursor:default}#cursor,#cursor-ring{display:none}}
+@media(max-width:560px){.hero-cta{flex-direction:column;align-items:center}.hero-stats{flex-wrap:wrap;justify-content:center}.hero-stat-divider{display:none}}
+
+/* ── Support Section ── */
+.support-section{padding:100px 48px;position:relative}
+.support-inner{max-width:900px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:64px;align-items:start}
+.support-left{}
+.support-left .section-desc{margin-bottom:32px}
+.support-contact-item{display:flex;align-items:center;gap:14px;padding:16px 0;border-bottom:1px solid var(--border)}
+.support-contact-item:last-child{border-bottom:none}
+.contact-icon{font-size:1.4rem;flex-shrink:0}
+.contact-label{font-size:.72rem;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:2px}
+.contact-value{font-size:.95rem;color:var(--text)}
+.contact-value a{color:var(--cyan);text-decoration:none;transition:color .2s}
+.contact-value a:hover{color:var(--text)}
+
+.support-form{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:36px;position:relative;overflow:hidden}
+.support-form::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;background:linear-gradient(90deg,var(--orange),var(--red));opacity:.6}
+.form-group{margin-bottom:18px}
+.form-label{display:block;font-size:.75rem;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.form-input,.form-textarea{width:100%;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08);color:var(--text);font-family:var(--font);font-size:.92rem;padding:12px 16px;border-radius:10px;outline:none;transition:border-color .3s,background .3s,box-shadow .3s;resize:none}
+.form-input:focus,.form-textarea:focus{border-color:rgba(255,107,53,.5);background:rgba(255,107,53,.04);box-shadow:0 0 0 3px rgba(255,107,53,.08)}
+.form-input::placeholder,.form-textarea::placeholder{color:var(--muted)}
+.form-textarea{height:120px;line-height:1.6}
+.form-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.btn-submit{width:100%;background:linear-gradient(135deg,var(--orange),var(--red));color:#fff;border:none;padding:14px;border-radius:12px;font-size:1rem;font-weight:600;font-family:var(--font);cursor:none;transition:box-shadow .3s,opacity .3s;position:relative;overflow:hidden;margin-top:4px}
+.btn-submit:hover{box-shadow:0 8px 32px rgba(255,107,53,.4)}
+.btn-submit:disabled{opacity:.5;cursor:not-allowed}
+.form-status{margin-top:14px;padding:12px 16px;border-radius:10px;font-size:.88rem;display:none;text-align:center}
+.form-status.success{background:rgba(0,255,136,.1);border:1px solid rgba(0,255,136,.3);color:#00ff88}
+.form-status.error{background:rgba(255,45,85,.1);border:1px solid rgba(255,45,85,.3);color:#ff2d55}
+
+@media(max-width:900px){.support-inner{grid-template-columns:1fr;gap:40px}.support-section{padding:60px 24px}.form-row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+<div id="mouse-glow"></div>
+
+<nav id="navbar">
+  <a href="/" class="nav-logo">
+    <span class="nav-logo-icon">⛩️</span>
+    <span class="nav-logo-text">KamiAI</span>
+  </a>
+  <ul class="nav-links">
+    <li><a href="#commands">Commands</a></li>
+    <li><a href="#features">Features</a></li>
+    <li><a href="#discord">Discord</a></li>
+    <li><a href="#support">Support</a></li>
+    <li><a href="/chat" class="nav-cta"><span>Open Chat →</span></a></li>
+  </ul>
+</nav>
+
+<section class="hero">
+  <div class="hero-orb"></div>
+  <div class="hero-kanji" id="kanji-bg"></div>
+  <div class="hero-badge"><span class="badge-dot"></span>Now Live — 162,266 Entries</div>
+  <h1 class="hero-title"><span class="hero-title-main">KamiAI</span></h1>
+  <span class="hero-title-sub">神のAI — GOD OF ANIME KNOWLEDGE</span>
+  <p class="hero-desc">The most powerful anime & manga AI companion.<br><strong>Ask anything.</strong> Get instant answers powered by<br>162,266 entries, real-time schedules & AI.</p>
+  <div class="hero-stats">
+    <div class="hero-stat"><span class="hero-stat-num" id="counter-entries">0</span><span class="hero-stat-label">Entries</span></div>
+    <div class="hero-stat-divider"></div>
+    <div class="hero-stat"><span class="hero-stat-num">50+</span><span class="hero-stat-label">Genres</span></div>
+    <div class="hero-stat-divider"></div>
+    <div class="hero-stat"><span class="hero-stat-num">4</span><span class="hero-stat-label">Languages</span></div>
+    <div class="hero-stat-divider"></div>
+    <div class="hero-stat"><span class="hero-stat-num">24/7</span><span class="hero-stat-label">Online</span></div>
+  </div>
+  <div class="hero-cta">
+    <a href="/chat" class="btn-primary magnetic">⛩️ Start Chatting</a>
+    <a href="#discord" class="btn-secondary magnetic">Add to Discord →</a>
+  </div>
+  <div class="hero-scroll"><div class="scroll-line"></div>Scroll</div>
+</section>
+
+<section class="preview-section">
+  <div class="preview-inner">
+    <div class="section-label">Live Data</div>
+    <h2 class="section-title" style="font-size:1.4rem;margin-bottom:0">What KamiAI knows right now</h2>
+  </div>
+  <div style="overflow:hidden;padding:16px 0;mask:linear-gradient(90deg,transparent,black 10%,black 90%,transparent)">
+    <div class="ticker-wrap" id="ticker"></div>
+  </div>
+</section>
+
+<section class="commands-section" id="commands">
+  <div class="section-label">Commands</div>
+  <h2 class="section-title">Everything at your fingertips</h2>
+  <p class="section-desc">Works in Discord with <code style="color:var(--cyan);background:rgba(0,245,255,.08);padding:2px 8px;border-radius:4px">k!</code> prefix, or chat freely in any channel.</p>
+  <div class="commands-grid">
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🔍</span><span class="cmd-name">k!anime &lt;query&gt;</span><p class="cmd-desc">Deep search across 162,266 entries. AI-powered recommendations with scores & genres.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🔥</span><span class="cmd-name">k!trending</span><p class="cmd-desc">Real-time trending anime from AniList. See what the world is watching right now.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🌸</span><span class="cmd-name">k!season</span><p class="cmd-desc">Full this season's anime with scores, episode counts and next air dates.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">👤</span><span class="cmd-name">k!character &lt;name&gt;</span><p class="cmd-desc">Full character profile — birthday, gender, description and every anime they appear in.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🎤</span><span class="cmd-name">k!voice &lt;anime&gt;</span><p class="cmd-desc">Japanese voice cast for any anime. See who voices your favourite characters.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">📰</span><span class="cmd-name">k!news</span><p class="cmd-desc">Latest anime news and announcements from MyAnimeList, updated in real-time.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">📖</span><span class="cmd-name">k!chapters [manga]</span><p class="cmd-desc">Latest manga chapter releases from MangaDex. Search specific titles or see all updates.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">▶️</span><span class="cmd-name">k!new</span><p class="cmd-desc">Latest episodes on Crunchyroll. Never miss a simulcast drop again.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🎬</span><span class="cmd-name">k!trailer &lt;anime&gt;</span><p class="cmd-desc">Finds the official YouTube trailer for any anime instantly.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">📋</span><span class="cmd-name">k!watchlist</span><p class="cmd-desc">Personal watchlist — add, remove, and track up to 50 anime. Saved forever.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">📅</span><span class="cmd-name">k!schedule</span><p class="cmd-desc">Today's complete airing schedule with exact times. Never miss an episode.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🌐</span><span class="cmd-name">Free Chat</span><p class="cmd-desc">Just talk naturally in any channel. KamiAI understands EN, Hindi, Bengali & Japanese.</p></div>
+  </div>
+</section>
+
+<section class="features-section" id="features">
+  <div class="features-inner">
+    <div class="section-label">Why KamiAI</div>
+    <h2 class="section-title">Built different</h2>
+    <p class="section-desc">Not just another anime bot. KamiAI combines a 162K entry database with live APIs and real AI reasoning.</p>
+    <div class="features-grid">
+      <div class="feature-block"><span class="feature-num">01</span><div class="feature-icon">🧠</div><div class="feature-title">Real AI Reasoning</div><p class="feature-desc">Powered by LLaMA 3.3 70B via Groq. Understands context, nuance and complex multi-part questions.</p></div>
+      <div class="feature-block"><span class="feature-num">02</span><div class="feature-icon">⚡</div><div class="feature-title">Lightning Fast</div><p class="feature-desc">FAISS vector search across 162,266 entries in milliseconds. Groq inference at 800+ tokens/sec.</p></div>
+      <div class="feature-block"><span class="feature-num">03</span><div class="feature-icon">🌐</div><div class="feature-title">4 Languages</div><p class="feature-desc">Responds naturally in English, Hindi, Bengali and Japanese. Detects your language automatically.</p></div>
+      <div class="feature-block"><span class="feature-num">04</span><div class="feature-icon">📡</div><div class="feature-title">Live Data</div><p class="feature-desc">AniList, Jikan, MangaDex, Crunchyroll RSS — always current. Schedules, chapters, news in real-time.</p></div>
+      <div class="feature-block"><span class="feature-num">05</span><div class="feature-icon">🛡️</div><div class="feature-title">Server Control</div><p class="feature-desc">Per-server config dashboard. Set language, chat channel, custom welcome, command toggles and more.</p></div>
+      <div class="feature-block"><span class="feature-num">06</span><div class="feature-icon">📲</div><div class="feature-title">Web + Mobile PWA</div><p class="feature-desc">Full web chat interface. Install on any phone as a native app. Works on Android and iOS.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="discord-section" id="discord">
+  <div class="discord-inner">
+    <span class="discord-logo">🎮</span>
+    <h2 class="discord-title">Add KamiAI to your server</h2>
+    <p class="discord-desc">Free forever. No setup required. Just invite the bot and start asking questions in any channel.</p>
+    <div style="display:flex;gap:16px;justify-content:center;flex-wrap:wrap">
+      <a href="https://discord.com/oauth2/authorize?client_id=1479149385882533991&permissions=274878024768&scope=bot" class="btn-discord magnetic" target="_blank">Add to Discord — Free</a>
+      <a href="/chat" class="btn-secondary magnetic">Try Web Chat →</a>
+    </div>
+  </div>
+</section>
+
+
+<!-- Support -->
+<section class="support-section" id="support">
+  <div class="support-inner">
+    <div class="support-left">
+      <div class="section-label">Support</div>
+      <h2 class="section-title">Got a bug?<br>We've got you.</h2>
+      <p class="section-desc">Found an issue or have a suggestion? Send us a message — it goes directly to the developer's Discord DM.</p>
+
+      <div class="support-contact-item">
+        <span class="contact-icon">🎮</span>
+        <div>
+          <div class="contact-label">Discord</div>
+          <div class="contact-value"><a href="https://discord.com/oauth2/authorize?client_id=1479149385882533991&permissions=274878024768&scope=bot" target="_blank">Join our server</a></div>
+        </div>
+      </div>
+      <div class="support-contact-item">
+        <span class="contact-icon">⏱️</span>
+        <div>
+          <div class="contact-label">Response Time</div>
+          <div class="contact-value">Usually within 24 hours</div>
+        </div>
+      </div>
+      <div class="support-contact-item">
+        <span class="contact-icon">🔖</span>
+        <div>
+          <div class="contact-label">Ticket</div>
+          <div class="contact-value">You'll get a ticket ID to track your report</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="support-form" id="support-form-card">
+      <div class="form-group">
+        <label class="form-label">Your Name *</label>
+        <input class="form-input" id="s-name" type="text" placeholder="Naruto Uzumaki" maxlength="60">
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">Email (optional)</label>
+          <input class="form-input" id="s-email" type="email" placeholder="your@email.com" maxlength="100">
+        </div>
+        <div class="form-group">
+          <label class="form-label">Type *</label>
+          <select class="form-input" id="s-subject" style="cursor:none">
+            <option value="">Select...</option>
+            <option value="Bug Report">🐛 Bug Report</option>
+            <option value="Feature Request">💡 Feature Request</option>
+            <option value="Bot Issue">🤖 Bot Issue</option>
+            <option value="Web Issue">🌐 Web Issue</option>
+            <option value="Other">💬 Other</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Message *</label>
+        <textarea class="form-textarea" id="s-message" placeholder="Describe the issue or suggestion in detail... ⛩️" maxlength="1000"></textarea>
+        <div style="text-align:right;font-size:.72rem;color:var(--muted);margin-top:4px"><span id="s-charcount">0</span>/1000</div>
+      </div>
+      <button class="btn-submit magnetic" id="s-submit" onclick="submitSupport()">
+        📩 Send Report
+      </button>
+      <div class="form-status" id="s-status"></div>
+    </div>
+  </div>
+</section>
+
+<div style="border-top:1px solid var(--border);margin:0 48px"></div>
+<footer>
+  <div class="footer-logo">⛩️ KamiAI</div>
+  <ul class="footer-links">
+    <li><a href="/chat">Web Chat</a></li>
+    <li><a href="/dashboard">Dashboard</a></li>
+    <li><a href="https://discord.com/oauth2/authorize?client_id=1479149385882533991&permissions=274878024768&scope=bot" target="_blank">Add Bot</a></li>
+  </ul>
+  <p class="footer-copy">© 2025 KamiAI — God of Anime & Manga Knowledge ⛩️</p>
+</footer>
+
+<script>
+// ── Cursor ──
+const cursor=document.getElementById('cursor'),ring=document.getElementById('cursor-ring'),glow=document.getElementById('mouse-glow');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{
+  mx=e.clientX;my=e.clientY;
+  cursor.style.left=mx+'px';cursor.style.top=my+'px';
+  glow.style.left=mx+'px';glow.style.top=my+'px';
+});
+(function ar(){rx+=(mx-rx)*.12;ry+=(my-ry)*.12;ring.style.left=rx+'px';ring.style.top=ry+'px';requestAnimationFrame(ar)})();
+document.querySelectorAll('a,button,.cmd-card,.ticker-item,.feature-block,.hero-badge,.hero-stat').forEach(el=>{
+  el.addEventListener('mouseenter',()=>document.body.classList.add('cursor-hover'));
+  el.addEventListener('mouseleave',()=>document.body.classList.remove('cursor-hover'));
+});
+document.addEventListener('mousedown',()=>document.body.classList.add('cursor-click'));
+document.addEventListener('mouseup',()=>document.body.classList.remove('cursor-click'));
+
+// ── Particle burst on click ──
+const pColors=['#ff6b35','#ff2d55','#ffd700','#00f5ff','#ff9f43','#a29bfe'];
+document.addEventListener('click',e=>{
+  for(let i=0;i<14;i++){
+    const p=document.createElement('div');
+    const sz=3+Math.random()*7,ang=Math.random()*Math.PI*2,dist=40+Math.random()*90;
+    p.className='particle';
+    p.style.cssText=`left:${e.clientX}px;top:${e.clientY}px;width:${sz}px;height:${sz}px;background:${pColors[Math.floor(Math.random()*pColors.length)]};--tx:${Math.cos(ang)*dist}px;--ty:${Math.sin(ang)*dist}px;--dur:${.4+Math.random()*.5}s`;
+    document.body.appendChild(p);
+    setTimeout(()=>p.remove(),1000);
+  }
+});
+
+// ── Ripple on buttons ──
+document.querySelectorAll('.btn-primary,.btn-secondary,.btn-discord').forEach(btn=>{
+  btn.addEventListener('click',e=>{
+    const r=btn.getBoundingClientRect(),sz=Math.max(r.width,r.height)*2;
+    const rip=document.createElement('div');
+    rip.className='ripple';
+    rip.style.cssText=`width:${sz}px;height:${sz}px;left:${e.clientX-r.left-sz/2}px;top:${e.clientY-r.top-sz/2}px`;
+    btn.appendChild(rip);
+    setTimeout(()=>rip.remove(),700);
+  });
+});
+
+// ── Magnetic buttons ──
+document.querySelectorAll('.magnetic').forEach(el=>{
+  el.addEventListener('mousemove',e=>{
+    const r=el.getBoundingClientRect();
+    const dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+    el.style.transform=`translate(${dx*.28}px,${dy*.28}px)`;
+    el.style.setProperty('--mx',((e.clientX-r.left)/r.width*100).toFixed(1)+'%');
+    el.style.setProperty('--my',((e.clientY-r.top)/r.height*100).toFixed(1)+'%');
+  });
+  el.addEventListener('mouseleave',()=>{
+    el.style.transition='transform .5s cubic-bezier(.23,1,.32,1),box-shadow .3s,border-color .3s,background .3s';
+    el.style.transform='';
+    setTimeout(()=>el.style.transition='',500);
+  });
+});
+
+// ── 3D tilt on cards ──
+document.querySelectorAll('.cmd-card').forEach(card=>{
+  card.addEventListener('mousemove',e=>{
+    const r=card.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    const rotX=((y-r.height/2)/r.height)*-10,rotY=((x-r.width/2)/r.width)*10;
+    card.style.transform=`perspective(600px) rotateX(${rotX}deg) rotateY(${rotY}deg) scale(1.03)`;
+    card.querySelector('.cmd-card-shine').style.setProperty('--mx',(x/r.width*100).toFixed(1)+'%');
+    card.querySelector('.cmd-card-shine').style.setProperty('--my',(y/r.height*100).toFixed(1)+'%');
+  });
+  card.addEventListener('mouseleave',()=>{
+    card.style.transition='transform .5s cubic-bezier(.23,1,.32,1),border-color .3s,box-shadow .3s';
+    card.style.transform='';
+    setTimeout(()=>card.style.transition='',500);
+  });
+});
+
+// ── Feature block spotlight ──
+document.querySelectorAll('.feature-block').forEach(b=>{
+  b.addEventListener('mousemove',e=>{
+    const r=b.getBoundingClientRect();
+    b.style.setProperty('--mx',((e.clientX-r.left)/r.width*100).toFixed(1)+'%');
+    b.style.setProperty('--my',((e.clientY-r.top)/r.height*100).toFixed(1)+'%');
+  });
+});
+
+// ── Nav scroll ──
+const navbar=document.getElementById('navbar');
+window.addEventListener('scroll',()=>navbar.classList.toggle('scrolled',scrollY>40));
+
+// ── Kanji particles ──
+const K=['神','愛','力','夢','魂','炎','風','光','闇','剣','龍','鬼','侍','忍','花','月','星','海','空','道'];
+const kb=document.getElementById('kanji-bg');
+function spawnK(){
+  const s=document.createElement('span'),d=14+Math.random()*22;
+  s.textContent=K[Math.floor(Math.random()*K.length)];
+  s.style.cssText=`left:${Math.random()*100}%;font-size:${60+Math.random()*120}px;animation-duration:${d}s;animation-delay:${Math.random()*3}s`;
+  kb.appendChild(s);
+  setTimeout(()=>s.remove(),(d+5)*1000);
+}
+for(let i=0;i<10;i++)spawnK();
+setInterval(spawnK,2500);
+
+// ── Counter ──
+function counter(el,target,dur=2000){
+  const s=performance.now();
+  (function t(now){const p=Math.min((now-s)/dur,1);el.textContent=Math.floor((1-Math.pow(1-p,3))*target).toLocaleString();p<1&&requestAnimationFrame(t)})(s);
+}
+const cEl=document.getElementById('counter-entries');
+new IntersectionObserver(e=>{if(e[0].isIntersecting){counter(cEl,162266);e[0].target._obs?.disconnect()}}).observe(cEl);
+
+// ── Ticker ──
+const items=[
+  {l:"🔥 Trending",t:"Demon Slayer: Infinity Castle Arc"},
+  {l:"🌸 New Season",t:"Spring 2025 Anime"},
+  {l:"📰 News",t:"New JJK Chapter Released"},
+  {l:"📅 Today",t:"12 anime airing today"},
+  {l:"⭐ Top Rated",t:"Fullmetal Alchemist: Brotherhood"},
+  {l:"🎌 Popular",t:"One Piece — 1000+ Episodes"},
+  {l:"📖 Latest",t:"Attack on Titan manga complete"},
+  {l:"🎬 Trailer",t:"New Chainsaw Man Season 2 PV"},
+  {l:"👤 Character",t:"Levi Ackerman — #1 Ranked"},
+  {l:"🎤 Voice",t:"Hiroshi Kamiya in 200+ roles"},
+  {l:"▶️ Crunchyroll",t:"Frieren: Beyond Journey's End"},
+  {l:"🔮 Upcoming",t:"Solo Leveling Season 2"},
+];
+const tick=document.getElementById('ticker');
+tick.innerHTML=[...items,...items].map(i=>`<div class="ticker-item"><span>${i.l}</span>${i.t}</div>`).join('');
+
+
+// ── Support form ──
+const sMsg = document.getElementById('s-message');
+if (sMsg) {
+  sMsg.addEventListener('input', () => {
+    document.getElementById('s-charcount').textContent = sMsg.value.length;
+  });
+}
+
+async function submitSupport() {
+  const name    = document.getElementById('s-name').value.trim();
+  const email   = document.getElementById('s-email').value.trim();
+  const subject = document.getElementById('s-subject').value;
+  const message = document.getElementById('s-message').value.trim();
+  const status  = document.getElementById('s-status');
+  const btn     = document.getElementById('s-submit');
+
+  if (!name || !subject || !message) {
+    status.textContent = '⚠️ Please fill in Name, Type and Message.';
+    status.className   = 'form-status error';
+    status.style.display = 'block';
+    return;
+  }
+
+  btn.disabled     = true;
+  btn.textContent  = '⏳ Sending...';
+  status.style.display = 'none';
+
+  try {
+    const r = await fetch('/api/support', {
+      method:  'POST',
+      headers: {'Content-Type': 'application/json'},
+      body:    JSON.stringify({name, email, subject, message})
+    });
+    const data = await r.json();
+
+    if (data.success) {
+      status.textContent   = `✅ Ticket #${data.ticket_id} submitted! We'll get back to you soon ⛩️`;
+      status.className     = 'form-status success';
+      status.style.display = 'block';
+      // Clear form
+      document.getElementById('s-name').value    = '';
+      document.getElementById('s-email').value   = '';
+      document.getElementById('s-subject').value = '';
+      document.getElementById('s-message').value = '';
+      document.getElementById('s-charcount').textContent = '0';
+      btn.textContent = '✅ Sent!';
+      setTimeout(() => { btn.textContent = '📩 Send Report'; btn.disabled = false; }, 4000);
+    } else {
+      status.textContent   = '⚠️ ' + (data.error || 'Something went wrong. Try again!');
+      status.className     = 'form-status error';
+      status.style.display = 'block';
+      btn.textContent  = '📩 Send Report';
+      btn.disabled     = false;
+    }
+  } catch(e) {
+    status.textContent   = '⚠️ Network error. Check your connection!';
+    status.className     = 'form-status error';
+    status.style.display = 'block';
+    btn.textContent  = '📩 Send Report';
+    btn.disabled     = false;
+  }
+}
+
+// Add support form elements to cursor hover
+document.querySelectorAll('.form-input,.form-textarea,.btn-submit').forEach(el => {
+  el.addEventListener('mouseenter', () => document.body.classList.add('cursor-hover'));
+  el.addEventListener('mouseleave', () => document.body.classList.remove('cursor-hover'));
+  el.style.cursor = 'none';
+});
+
+// ── Scroll reveal ──
+const obs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{if(e.isIntersecting){e.target.style.opacity='1';e.target.style.transform='translateY(0)'}})
+},{threshold:.1});
+document.querySelectorAll('.cmd-card,.feature-block').forEach((el,i)=>{
+  el.style.opacity='0';el.style.transform='translateY(28px)';
+  el.style.transition=`opacity .6s ${i*.04}s ease,transform .6s ${i*.04}s cubic-bezier(.23,1,.32,1),border-color .3s,box-shadow .3s,background .3s`;
+  obs.observe(el);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,46 @@
+# ⛩️ KamiAI — Git Ignore
+
+# ── Secrets ──
+.env
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+venv/
+env/
+.venv/
+
+# ── Data files (too large / sensitive) ──
+data/anime_data.json
+data/faiss_index.bin
+data/documents.pkl
+
+# ── Keep these data files (small, needed) ──
+!data/top_anime_by_genre.json
+!data/server_configs.json
+!data/blacklist.json
+!data/announcements.json
+!data/vip_users.json
+!data/maintenance.json
+!data/watchlists.json
+!data/support_tickets.json
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+*.log
+
+# ── IDE ──
+.vscode/
+.idea/
+*.swp
+builders/
+core/
+chatbot.py
