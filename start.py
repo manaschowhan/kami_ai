@@ -1,38 +1,30 @@
 """
 ⛩️ KamiAI — Start Script
-Runs both the web app and Discord bot in parallel
 """
 import subprocess
 import sys
 import os
+import threading
+
+def run_bot():
+    subprocess.run([sys.executable, "interfaces/discord_bot.py"])
 
 def main():
-    port = os.getenv("PORT", "8080")
+    port = os.environ.get("PORT", "8080")
 
-    print(f"⛩️  Starting KamiAI on port {port}...")
+    # Start Discord bot in background thread
+    bot_thread = threading.Thread(target=run_bot, daemon=True)
+    bot_thread.start()
+    print(f"✅ Discord bot thread started")
 
-    # Start web app
-    web = subprocess.Popen([
+    # Start web app in foreground (Railway needs this as main process)
+    print(f"✅ Starting web on port {port}")
+    os.execv(sys.executable, [
         sys.executable, "-m", "uvicorn",
         "interfaces.web_app:app",
         "--host", "0.0.0.0",
         "--port", port
     ])
-
-    # Start Discord bot
-    bot = subprocess.Popen([
-        sys.executable, "interfaces/discord_bot.py"
-    ])
-
-    print(f"✅ Web running on port {port}")
-    print(f"✅ Discord bot starting...")
-
-    try:
-        web.wait()
-        bot.wait()
-    except KeyboardInterrupt:
-        web.terminate()
-        bot.terminate()
 
 if __name__ == "__main__":
     main()
