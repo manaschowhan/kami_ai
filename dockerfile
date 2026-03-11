@@ -1,4 +1,4 @@
-# ⛩️ KamiAI — Dockerfile (API-only, no torch/FAISS)
+# ⛩️ KamiAI — Dockerfile
 FROM python:3.11-slim
 
 WORKDIR /app
