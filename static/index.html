@@ -6,7 +6,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="KamiAI">
-    <meta name="description" content="Your ultimate anime & manga AI companion with 162,266 entries">
+    <meta name="description" content="Your ultimate anime & manga AI companion with live AniList data">
     <link rel="manifest" href="/manifest.json">
     <link rel="apple-touch-icon" href="/icon-192.png">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -659,7 +659,7 @@
         <h2>Konnichiwa, Nakama!</h2>
         <p>
             I am <strong>KamiAI</strong> — your ultimate anime & manga companion.<br>
-            <strong id="total-entries">162,266</strong> entries. Every genre. Every season. Ask anything.
+            <strong id="total-entries">Live</strong> anime &amp; manga. Every genre. Every season. Ask anything.
         </p>
         <div class="suggestions">
             <div class="suggestion s1" onclick="sendSuggestion(this)">🔥 Recommend action anime</div>
@@ -754,9 +754,9 @@
 
     // Load stats
     fetch('/stats').then(r => r.json()).then(data => {
-        document.getElementById('entries-badge').textContent = `${data.total_entries.toLocaleString()} entries`;
+        document.getElementById('entries-badge').textContent = data.total_entries || 'AniList Live';
         document.getElementById('genres-badge').textContent  = `${data.genres} genres`;
-        document.getElementById('total-entries').textContent = data.total_entries.toLocaleString();
+        document.getElementById('total-entries').textContent = data.total_entries || 'Live';
     }).catch(() => {});
 
     // Load auth state → render nav buttons

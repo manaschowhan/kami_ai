@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#ff6b35">
-<meta name="description" content="KamiAI — The God of Anime & Manga Knowledge. 162,266 entries. Every genre. Every season.">
+<meta name="description" content="KamiAI — The God of Anime & Manga Knowledge. Live AniList data. Every genre. Every season.">
 <title>KamiAI — God of Anime & Manga</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -209,10 +209,10 @@ footer{border-top:1px solid var(--border);padding:48px;display:flex;align-items:
 <section class="hero">
   <div class="hero-orb"></div>
   <div class="hero-kanji" id="kanji-bg"></div>
-  <div class="hero-badge"><span class="badge-dot"></span>Now Live — 162,266 Entries</div>
+  <div class="hero-badge"><span class="badge-dot"></span>Now Live — AniList Powered</div>
   <h1 class="hero-title"><span class="hero-title-main">KamiAI</span></h1>
   <span class="hero-title-sub">神のAI — GOD OF ANIME KNOWLEDGE</span>
-  <p class="hero-desc">The most powerful anime & manga AI companion.<br><strong>Ask anything.</strong> Get instant answers powered by<br>162,266 entries, real-time schedules & AI.</p>
+  <p class="hero-desc">The most powerful anime & manga AI companion.<br><strong>Ask anything.</strong> Get instant answers powered by<br>live AniList data, real-time schedules & AI.</p>
   <div class="hero-stats">
     <div class="hero-stat"><span class="hero-stat-num" id="counter-entries">0</span><span class="hero-stat-label">Entries</span></div>
     <div class="hero-stat-divider"></div>
@@ -244,7 +244,7 @@ footer{border-top:1px solid var(--border);padding:48px;display:flex;align-items:
   <h2 class="section-title">Everything at your fingertips</h2>
   <p class="section-desc">Works in Discord with <code style="color:var(--cyan);background:rgba(0,245,255,.08);padding:2px 8px;border-radius:4px">k!</code> prefix, or chat freely in any channel.</p>
   <div class="commands-grid">
-    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🔍</span><span class="cmd-name">k!anime &lt;query&gt;</span><p class="cmd-desc">Deep search across 162,266 entries. AI-powered recommendations with scores & genres.</p></div>
+    <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🔍</span><span class="cmd-name">k!anime &lt;query&gt;</span><p class="cmd-desc">Live AniList search. AI-powered recommendations with scores & genres.</p></div>
     <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🔥</span><span class="cmd-name">k!trending</span><p class="cmd-desc">Real-time trending anime from AniList. See what the world is watching right now.</p></div>
     <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">🌸</span><span class="cmd-name">k!season</span><p class="cmd-desc">Full this season's anime with scores, episode counts and next air dates.</p></div>
     <div class="cmd-card"><div class="cmd-card-shine"></div><div class="cmd-card-line"></div><span class="cmd-icon">👤</span><span class="cmd-name">k!character &lt;name&gt;</span><p class="cmd-desc">Full character profile — birthday, gender, description and every anime they appear in.</p></div>
@@ -266,7 +266,7 @@ footer{border-top:1px solid var(--border);padding:48px;display:flex;align-items:
     <p class="section-desc">Not just another anime bot. KamiAI combines a 162K entry database with live APIs and real AI reasoning.</p>
     <div class="features-grid">
       <div class="feature-block"><span class="feature-num">01</span><div class="feature-icon">🧠</div><div class="feature-title">Real AI Reasoning</div><p class="feature-desc">Powered by LLaMA 3.3 70B via Groq. Understands context, nuance and complex multi-part questions.</p></div>
-      <div class="feature-block"><span class="feature-num">02</span><div class="feature-icon">⚡</div><div class="feature-title">Lightning Fast</div><p class="feature-desc">FAISS vector search across 162,266 entries in milliseconds. Groq inference at 800+ tokens/sec.</p></div>
+      <div class="feature-block"><span class="feature-num">02</span><div class="feature-icon">⚡</div><div class="feature-title">Lightning Fast</div><p class="feature-desc">Live API search across AniList & Jikan in milliseconds. Groq inference at 800+ tokens/sec.</p></div>
       <div class="feature-block"><span class="feature-num">03</span><div class="feature-icon">🌐</div><div class="feature-title">4 Languages</div><p class="feature-desc">Responds naturally in English, Hindi, Bengali and Japanese. Detects your language automatically.</p></div>
       <div class="feature-block"><span class="feature-num">04</span><div class="feature-icon">📡</div><div class="feature-title">Live Data</div><p class="feature-desc">AniList, Jikan, MangaDex, Crunchyroll RSS — always current. Schedules, chapters, news in real-time.</p></div>
       <div class="feature-block"><span class="feature-num">05</span><div class="feature-icon">🛡️</div><div class="feature-title">Server Control</div><p class="feature-desc">Per-server config dashboard. Set language, chat channel, custom welcome, command toggles and more.</p></div>
@@ -471,7 +471,7 @@ function counter(el,target,dur=2000){
   (function t(now){const p=Math.min((now-s)/dur,1);el.textContent=Math.floor((1-Math.pow(1-p,3))*target).toLocaleString();p<1&&requestAnimationFrame(t)})(s);
 }
 const cEl=document.getElementById('counter-entries');
-new IntersectionObserver(e=>{if(e[0].isIntersecting){counter(cEl,162266);e[0].target._obs?.disconnect()}}).observe(cEl);
+if(cEl) cEl.textContent = "Live";
 
 // ── Ticker ──
 const items=[
