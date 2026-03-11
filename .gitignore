@@ -45,4 +45,4 @@ Thumbs.db
 *.swp
 builders/
 core/
-chatbot.py
+chatbot.py".env" 
