@@ -427,7 +427,11 @@ def casual_response(question, user_language="English"):
         return "Yo nakama! 😄 KamiAI is here! Ask me anything about anime & manga ⛩️"
 
 def read_static(filename):
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "static", filename)
+    base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(base_dir, "static", filename)
+
+    print("STATIC PATH:", path)
+
     with open(path, "r", encoding="utf-8") as f:
         return f.read()
 
