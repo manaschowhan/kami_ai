@@ -1,1 +1,1 @@
-web: python start.py
+web: uvicorn interfaces.web_app:app --host 0.0.0.0 --port $PORT
