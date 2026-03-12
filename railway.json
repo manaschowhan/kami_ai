@@ -1,4 +1,4 @@
 {
   "$schema": "https://railway.app/railway.schema.json",
-  "startCommand": "uvicorn interfaces.web_app:app --host 0.0.0.0 --port $PORT"
+  "startCommand": "python start.py"
 }
