@@ -108,9 +108,10 @@ DISCORD_API  = "https://discord.com/api/v10"
 OWNER_DISCORD_ID = "512668672297533451"
 
 def get_oauth_url(state):
+    from urllib.parse import quote
     return (f"https://discord.com/api/oauth2/authorize"
             f"?client_id={DISCORD_CLIENT_ID}"
-            f"&redirect_uri={requests.utils.quote(DISCORD_REDIRECT_URI)}"
+            f"&redirect_uri={quote(DISCORD_REDIRECT_URI, safe='')}"
             f"&response_type=code"
             f"&scope=identify%20guilds"
             f"&state={state}")
