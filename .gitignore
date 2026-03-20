@@ -43,7 +43,7 @@ Thumbs.db
 .vscode/
 .idea/
 *.swp
+
+# ── Project specific ──
 builders/
-chatbot.py".env" 
-".env" 
-attached_assets/ 
+attached_assets/
