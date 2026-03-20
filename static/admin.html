@@ -720,29 +720,30 @@ async function init() {
 init();
 </script>
 <!-- Chart.js -->
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<script>
 // ── Support Tickets ──
-let currentTicketFilter = 'open';
+ let currentTicketFilter = 'open';
 
 async function loadTickets(filter = 'open') {
-    currentTicketFilter = filter;
+     currentTicketFilter = filter;
     document.getElementById('tab-open').style.opacity   = filter === 'open'   ? '1' : '.5';
     document.getElementById('tab-closed').style.opacity = filter === 'closed' ? '1' : '.5';
 
     const list = document.getElementById('tickets-list');
     list.innerHTML = '<div style="color:var(--muted);font-size:.85rem">Loading...</div>';
     try {
-        const r    = await fetch('/api/admin/support');
+         const r    = await fetch('/api/admin/support');
         const data = await r.json();
         const all  = data.tickets || [];
         const filtered = all.filter(t => t.status === filter);
 
-        document.getElementById('ticket-count').textContent = `${filtered.length} ${filter}`;
+         document.getElementById('ticket-count').textContent = `${filtered.length} ${filter}`;
 
         if (!filtered.length) {
             list.innerHTML = `<div style="color:var(--muted);font-size:.85rem">No ${filter} tickets ✅</div>`;
             return;
-        }
+         }
 
         list.innerHTML = filtered.map(t => `
             <div style="background:var(--dark2);border:1px solid var(--border);border-radius:10px;padding:14px">
@@ -751,34 +752,34 @@ async function loadTickets(filter = 'open') {
                         #${t.id} — ${escHtml(t.subject)}
                     </span>
                     <div style="display:flex;gap:8px;align-items:center">
-                        <span style="font-size:.72rem;color:var(--muted)">${t.date}</span>
+                         <span style="font-size:.72rem;color:var(--muted)">${t.date}</span>
                         ${t.status === 'open' ? `<button class="btn btn-primary" style="padding:4px 10px;font-size:.75rem" onclick="closeTicket(${t.id})">✓ Close</button>` : '<span style="font-size:.75rem;color:#00ff88">✅ Closed</span>'}
                     </div>
+                    </div>
+                    <div style="font-size:.82rem;color:var(--muted);margin-bottom:6px">
+                        From: <span style="color:var(--text)">${escHtml(t.name)}</span>
+                        ${t.email ? ` · <span style="color:var(--accent)">${escHtml(t.email)}</span>` : ''}
+                    </div>
+                    <div style="font-size:.85rem;color:#aaa;line-height:1.5;white-space:pre-wrap;word-break:break-word">${escHtml(t.message)}</div>
                 </div>
-                <div style="font-size:.82rem;color:var(--muted);margin-bottom:6px">
-                    From: <span style="color:var(--text)">${escHtml(t.name)}</span>
-                    ${t.email ? ` · <span style="color:var(--accent)">${escHtml(t.email)}</span>` : ''}
-                </div>
-                <div style="font-size:.85rem;color:#aaa;line-height:1.5;white-space:pre-wrap;word-break:break-word">${escHtml(t.message)}</div>
-            </div>
-        `).join('');
-    } catch(e) {
-        list.innerHTML = '<div style="color:#ff4444">Failed to load tickets</div>';
+            `).join('');
+        } catch(e) {
+            list.innerHTML = '<div style="color:#ff4444">Failed to load tickets</div>';
+        }
     }
-}
 
-function escHtml(s) {
-    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-}
+    function escHtml(s) {
+        return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
 
-async function closeTicket(id) {
-    await fetch(`/api/admin/support/${id}/close`, {method:'POST'});
-    loadTickets(currentTicketFilter);
-}
+    async function closeTicket(id) {
+        await fetch(`/api/admin/support/${id}/close`, {method:'POST'});
+        loadTickets(currentTicketFilter);
+    }
 
-// Load on page start
-loadTickets('open');
+    // Load on page start — NOW ACTUALLY RUNS because it's in its own <script> tag
+    loadTickets('open');
+    </script>
 
-</script>
 </body>
 </html>

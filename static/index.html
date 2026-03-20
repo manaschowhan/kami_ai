@@ -699,7 +699,21 @@
 </div>
 
 <script>
-    const sessionId = Math.random().toString(36).substr(2, 9);
+    // Persist session ID across page refreshes so chat history survives
+    const sessionId = (() => {
+        try {
+            const key = 'kami_session_id';
+            let id = localStorage.getItem(key);
+            if (!id) {
+                id = Math.random().toString(36).substr(2, 9);
+                localStorage.setItem(key, id);
+            }
+            return id;
+        } catch(e) {
+            // localStorage blocked (private mode etc) — fall back to ephemeral ID
+            return Math.random().toString(36).substr(2, 9);
+        }
+    })();
     // ── Load Trending Strip ──
     async function loadTrending() {
         try {
