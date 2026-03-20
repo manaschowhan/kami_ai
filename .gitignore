@@ -44,6 +44,6 @@ Thumbs.db
 .idea/
 *.swp
 builders/
-core/
 chatbot.py".env" 
 ".env" 
+attached_assets/ 
