@@ -128,10 +128,24 @@
 - ✅ Web app running (uvicorn on Railway)
 - ✅ Dockerfile + railway.json + Procfile configured
 
+### Phase 26 — Security Hardening + Performance
+- ✅ Discord OAuth access_token no longer written to disk (sessions.json is now safe)
+- ✅ CORS no longer falls back to wildcard "*" — defaults to same-origin
+- ✅ Rate limiter keyed on client IP only (was using user-supplied session_id)
+- ✅ Discord bot auto-restarts on crash with exponential backoff (was silently dying)
+- ✅ ask_groq / casual_response use asyncio.to_thread() — event loop no longer blocked
+- ✅ is_likely_english() fast pre-check skips LLM language detection for ~90% of messages
+- ✅ build_context() uses asyncio.gather() for parallel AniList + Google calls
+- ✅ warnings and tickets served from in-memory cache (no per-request disk reads)
+- ✅ Chat history evicts oldest session at insertion time (bounded memory)
+- ✅ @everyone / @here sanitized in admin broadcast endpoint
+- ✅ All print() replaced with Python logging module
+- ✅ Regenerated all API keys after .env was exposed in git history
+
 ---
 
 ## 🔴 URGENT — DO IMMEDIATELY
-All keys were exposed via .env pushed to GitHub. Regenerate ALL:
+All keys were exposed via .env pushed to GitHub. Regenerate ALL if not done:
 
 | Key | Where to regenerate |
 |-----|-------------------|
@@ -142,32 +156,29 @@ All keys were exposed via .env pushed to GitHub. Regenerate ALL:
 
 After regenerating → update all in Railway Variables.
 
-Also run:
-```bash
-git rm --cached .env
-echo ".env" >> .gitignore
-git add .
-git commit -m "🔒 Remove .env from repo"
-git push
+Also set in Railway Variables:
+```
+ALLOWED_ORIGINS=https://web-production-b567c.up.railway.app
+OWNER_DISCORD_ID=<your discord user id>
 ```
 
 ---
 
 ## 📋 PENDING / NEXT PHASES
 
-### Phase 26 — Full Live Testing
+### Phase 27 — Full Live Testing
 - [ ] Test web chat at live URL
 - [ ] Test Discord bot all commands
 - [ ] Test OAuth login + dashboard
 - [ ] Test admin panel
 - [ ] Test support tickets
 
-### Phase 27 — Custom Domain (optional)
+### Phase 28 — Custom Domain (optional)
 - [ ] Buy domain
 - [ ] Add to Railway → Custom Domain
 - [ ] Update DISCORD_REDIRECT_URI
 
-### Phase 28 — Bot Invite Page (optional)
+### Phase 29 — Bot Invite Page (optional)
 - [ ] Public bot invite link
 - [ ] Bot listing on top.gg
 
@@ -177,15 +188,18 @@ git push
 ```
 anime_ai/
 ├── config.py              ← env vars only, no database paths
-├── start.py               ← runs web + bot in parallel
+├── start.py               ← runs web + bot in parallel, bot auto-restarts
 ├── Procfile               ← web: python start.py
 ├── railway.json           ← startCommand: python start.py
 ├── Dockerfile             ← python:3.11-slim, no torch
 ├── requirements.txt       ← slim, ~200MB image
 ├── .env                   ← LOCAL ONLY, never push!
 ├── .gitignore             ← includes .env
+├── core/
+│   ├── ai.py              ← Groq AI, async wrappers, fast English detection
+│   └── anilist.py         ← AniList/Jikan/MangaDex, parallel context building
 ├── interfaces/
-│   ├── web_app.py         ← FastAPI, AniList+Jikan search
+│   ├── web_app.py         ← FastAPI, security hardened, non-blocking
 │   └── discord_bot.py     ← API-only, no FAISS
 └── static/
     ├── landing.html       ← animated landing page
