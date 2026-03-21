@@ -480,6 +480,96 @@ async def save_config(guild_id: str, request: Request):
     save_json_file(CONFIGS_FILE, server_configs)
     return JSONResponse({"success": True})
 
+# ── XP API ────────────────────────────────────────────────────────────────
+ 
+@app.get("/api/xp/{guild_id}")
+async def get_xp_leaderboard(guild_id: str, request: Request):
+    user = get_session(request)
+    if not user:
+        return JSONResponse({"error": "Not logged in"}, status_code=401)
+    xp_file = os.path.join(DATA_DIR, "xp_data.json")
+    data = load_json_file(xp_file, {})
+    guild_data = data.get(guild_id, {})
+    sorted_users = sorted(guild_data.items(), key=lambda x: x[1].get("xp", 0), reverse=True)[:20]
+    return JSONResponse({"leaderboard": [{"user_id": uid, "xp": info.get("xp",0), "level": info.get("level",0)} for uid, info in sorted_users]})
+ 
+@app.delete("/api/xp/{guild_id}/{user_id}")
+async def reset_user_xp(guild_id: str, user_id: str, request: Request):
+    user = get_session(request)
+    if not user or not is_admin(user):
+        return JSONResponse({"error": "Forbidden"}, status_code=403)
+    xp_file = os.path.join(DATA_DIR, "xp_data.json")
+    data = load_json_file(xp_file, {})
+    if guild_id in data and user_id in data[guild_id]:
+        del data[guild_id][user_id]
+        save_json_file(xp_file, data)
+    return JSONResponse({"success": True})
+ 
+# ── Warnings API ───────────────────────────────────────────────────────────
+ 
+@app.get("/api/warnings/{guild_id}")
+async def get_warnings(guild_id: str, request: Request):
+    user = get_session(request)
+    if not user:
+        return JSONResponse({"error": "Not logged in"}, status_code=401)
+    warns_file = os.path.join(DATA_DIR, "warnings.json")
+    data = load_json_file(warns_file, {})
+    return JSONResponse({"warnings": data.get(guild_id, {})})
+ 
+@app.delete("/api/warnings/{guild_id}/{user_id}")
+async def clear_warnings(guild_id: str, user_id: str, request: Request):
+    user = get_session(request)
+    if not user or not is_admin(user):
+        return JSONResponse({"error": "Forbidden"}, status_code=403)
+    warns_file = os.path.join(DATA_DIR, "warnings.json")
+    data = load_json_file(warns_file, {})
+    if guild_id in data and user_id in data[guild_id]:
+        data[guild_id][user_id] = []
+        save_json_file(warns_file, data)
+    return JSONResponse({"success": True})
+ 
+# ── Tickets API ────────────────────────────────────────────────────────────
+ 
+@app.get("/api/tickets/{guild_id}")
+async def get_guild_tickets(guild_id: str, request: Request):
+    user = get_session(request)
+    if not user:
+        return JSONResponse({"error": "Not logged in"}, status_code=401)
+    tickets_file = os.path.join(DATA_DIR, "tickets.json")
+    data = load_json_file(tickets_file, {})
+    return JSONResponse({"tickets": data.get(guild_id, {})})
+ 
+# ── Reaction Roles API ─────────────────────────────────────────────────────
+ 
+@app.get("/api/rr/{guild_id}")
+async def get_reaction_roles(guild_id: str, request: Request):
+    user = get_session(request)
+    if not user:
+        return JSONResponse({"error": "Not logged in"}, status_code=401)
+    rr_file = os.path.join(DATA_DIR, "reaction_roles.json")
+    data = load_json_file(rr_file, {})
+    return JSONResponse({"reaction_roles": data.get(guild_id, {})})
+ 
+# ── Module toggle shortcut ─────────────────────────────────────────────────
+ 
+@app.post("/api/config/{guild_id}/module/{module_key}")
+async def toggle_module_endpoint(guild_id: str, module_key: str, request: Request):
+    user = get_session(request)
+    if not user:
+        return JSONResponse({"error": "Not logged in"}, status_code=401)
+    data = await request.json()
+    configs = load_json_file(CONFIGS_FILE, {})
+    if guild_id not in configs:
+        configs[guild_id] = {}
+    if "modules" not in configs[guild_id]:
+        configs[guild_id]["modules"] = {}
+    if module_key not in configs[guild_id]["modules"]:
+        configs[guild_id]["modules"][module_key] = {}
+    configs[guild_id]["modules"][module_key]["enabled"] = data.get("enabled", False)
+    save_json_file(CONFIGS_FILE, configs)
+    return JSONResponse({"success": True})
+ 
+
 
 # ═════════════════════════════════════════════════════════════════════════════
 # Routes — Admin API

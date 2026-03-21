@@ -1,44 +1,25 @@
-import sys
-import os
+"""
+⛩️ KamiAI Discord Bot — Full Featured
+Anime chatbot + full server management suite
+"""
+import sys, os, json, time, asyncio, datetime, random, re, httpx
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from config import *
 
 import discord
-from discord.ext import commands
-import json
-import httpx
-import datetime
-import time
-import asyncio
+from discord.ext import commands, tasks
 
-# ── Import shared core (no more duplicate logic) ──────────────────────────────
-from core.ai import (
-    detect_and_translate,
-    is_casual,
-    detect_genre,
-    ask_groq,
-    casual_response,
-)
+from core.ai import detect_and_translate, is_casual, detect_genre, ask_groq, casual_response
 from core.anilist import (
-    get_trending_anime,
-    get_top_anime,
-    get_genre_anime,
-    get_current_season,
-    get_todays_schedule,
-    get_character_info,
-    get_upcoming_anime,
-    build_context,
-    jikan_search,
-    get_anime_news,
-    get_voice_cast,
-    get_latest_chapters,
-    get_crunchyroll_episodes,
+    get_trending_anime, get_top_anime, get_genre_anime, get_current_season,
+    get_todays_schedule, get_character_info, get_upcoming_anime, build_context,
+    get_anime_news, get_voice_cast, get_latest_chapters, get_crunchyroll_episodes,
     get_youtube_trailer,
 )
 
-print("⛩️  KamiAI Discord Bot starting — API-only mode")
+print("⛩️  KamiAI Bot starting…")
 
-# ── File paths ────────────────────────────────────────────────────────────────
+# ── Paths ─────────────────────────────────────────────────────────────────
 BASE         = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR     = os.path.join(BASE, "data")
 os.makedirs(DATA_DIR, exist_ok=True)
@@ -47,18 +28,18 @@ CONFIGS_FILE   = os.path.join(DATA_DIR, "server_configs.json")
 BLACKLIST_FILE = os.path.join(DATA_DIR, "blacklist.json")
 BROADCAST_FILE = os.path.join(DATA_DIR, "broadcast.json")
 WATCHLIST_FILE = os.path.join(DATA_DIR, "watchlists.json")
-BOT_STATS_FILE = os.path.join(DATA_DIR, "bot_stats.json")
-
+XP_FILE        = os.path.join(DATA_DIR, "xp_data.json")
+WARNS_FILE     = os.path.join(DATA_DIR, "warnings.json")
+TICKETS_FILE   = os.path.join(DATA_DIR, "tickets.json")
+RR_FILE        = os.path.join(DATA_DIR, "reaction_roles.json")
 
 def load_json(path, default):
     try:
         if os.path.exists(path):
             with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
-    except Exception:
-        pass
+    except Exception: pass
     return default
-
 
 def save_json(path, data):
     try:
@@ -67,867 +48,1371 @@ def save_json(path, data):
     except Exception as e:
         print(f"Save error {path}: {e}")
 
+# ── Config helpers ─────────────────────────────────────────────────────────
+def get_guild_cfg(gid):
+    return load_json(CONFIGS_FILE, {}).get(str(gid), {})
 
-# ── Server config helpers ─────────────────────────────────────────────────────
-CHAT_CHANNEL = "kami-ai"
+def get_module(gid, module_key):
+    return get_guild_cfg(gid).get("modules", {}).get(module_key, {})
 
+def module_enabled(gid, module_key):
+    return get_module(gid, module_key).get("enabled", False)
 
-def get_server_config(guild_id):
-    return load_json(CONFIGS_FILE, {}).get(str(guild_id), {})
+def get_prefix(gid):
+    return get_guild_cfg(str(gid)).get("prefix", "k!")
 
+def is_server_banned(gid):
+    return get_guild_cfg(str(gid)).get("banned", False)
 
-def get_chat_channel(guild_id):
-    return get_server_config(guild_id).get("chat_channel", CHAT_CHANNEL) if guild_id else CHAT_CHANNEL
+def is_user_blacklisted(uid):
+    return str(uid) in load_json(BLACKLIST_FILE, {}).get("users", [])
 
+def get_chat_channel(gid):
+    return get_guild_cfg(str(gid)).get("chat_channel", "kami-ai")
 
-def get_server_language(guild_id):
-    return get_server_config(guild_id).get("language", "English") if guild_id else "English"
+def get_lang(gid):
+    return get_guild_cfg(str(gid)).get("language", "English")
 
+# ── Rate limiting ──────────────────────────────────────────────────────────
+rate_limits: dict = {}
+chat_histories: dict = {}
+profiles: dict = {}
 
-def get_welcome_message(guild_id, username):
-    msg = get_server_config(guild_id).get("welcome_message", "")
-    return (
-        msg.replace("{user}", username)
-        if msg
-        else f"Welcome {username}! ⛩️ Ask me anything about anime & manga in #{get_chat_channel(guild_id)}!"
-    )
-
-
-def is_command_enabled(guild_id, cmd):
-    disabled = get_server_config(guild_id).get("disabled_commands", [])
-    return cmd not in disabled
-
-
-def is_server_banned(guild_id):
-    return load_json(CONFIGS_FILE, {}).get(str(guild_id), {}).get("banned", False)
-
-
-def is_user_blacklisted(user_id):
-    return str(user_id) in load_json(BLACKLIST_FILE, {}).get("users", [])
-
-
-def check_blacklisted_words(text):
-    words = load_json(BLACKLIST_FILE, {}).get("words", [])
-    return any(w.lower() in text.lower() for w in words)
-
-
-# ── Rate limiting ─────────────────────────────────────────────────────────────
-rate_limits: dict[str, list[float]] = {}
-RATE_WINDOW = 30
-RATE_MAX    = 10
-
-
-def is_rate_limited(user_id) -> tuple[bool, str]:
-    now  = time.time()
-    uid  = str(user_id)
-    hist = [t for t in rate_limits.get(uid, []) if now - t < RATE_WINDOW]
+def is_rate_limited(uid):
+    now = time.time()
+    uid = str(uid)
+    hist = [t for t in rate_limits.get(uid, []) if now - t < 30]
     rate_limits[uid] = hist
-    if len(hist) >= RATE_MAX:
-        wait = int(RATE_WINDOW - (now - hist[0]))
-        return True, f"⏰ Chill! Too many messages. Wait {wait}s ⛩️"
+    if len(hist) >= 10:
+        return True, f"⏰ Too fast! Wait {int(30-(now-hist[0]))}s ⛩️"
     rate_limits[uid].append(now)
     return False, ""
 
+# ── XP System ─────────────────────────────────────────────────────────────
+xp_cooldowns: dict = {}
 
-# ── Chat history & user profiles ──────────────────────────────────────────────
-chat_histories: dict[str, list] = {}
-profiles:       dict[str, dict] = {}
+def get_xp_data():      return load_json(XP_FILE, {})
+def save_xp_data(d):    save_json(XP_FILE, d)
 
+def xp_to_level(xp):
+    level = 0
+    while xp >= 100 * (level + 1) * 1.5:
+        xp -= int(100 * (level + 1) * 1.5)
+        level += 1
+    return level
 
-def get_or_create_profile(user_id, username):
-    uid = str(user_id)
-    if uid not in profiles:
-        profiles[uid] = {"username": username, "msg_count": 0, "last_topics": []}
-    return profiles[uid]
+async def add_xp(guild, member, cfg):
+    uid = str(member.id)
+    gid = str(guild.id)
+    now = time.time()
+    cooldown = cfg.get("xp_cooldown", 60)
+    key = f"{gid}:{uid}"
+    if now - xp_cooldowns.get(key, 0) < cooldown:
+        return
+    xp_cooldowns[key] = now
+    data = get_xp_data()
+    if gid not in data: data[gid] = {}
+    if uid not in data[gid]: data[gid][uid] = {"xp": 0, "level": 0}
+    old_level = xp_to_level(data[gid][uid]["xp"])
+    gain = random.randint(cfg.get("xp_min", 5), cfg.get("xp_max", 15))
+    data[gid][uid]["xp"] += gain
+    new_level = xp_to_level(data[gid][uid]["xp"])
+    data[gid][uid]["level"] = new_level
+    save_xp_data(data)
+    if new_level > old_level:
+        await handle_levelup(guild, member, new_level, cfg)
 
+async def handle_levelup(guild, member, level, cfg):
+    ch_name = cfg.get("announce_channel", "")
+    ch = discord.utils.get(guild.text_channels, name=ch_name.lstrip("#")) if ch_name else guild.system_channel
+    if ch:
+        embed = discord.Embed(
+            title="⭐ Level Up!",
+            description=f"**{member.display_name}** reached **Level {level}**! ⛩️",
+            color=0xFFD700
+        )
+        await ch.send(embed=embed)
+    for reward in cfg.get("rewards", []):
+        if reward.get("level") == level:
+            role = discord.utils.get(guild.roles, name=reward["role"])
+            if role and role not in member.roles:
+                try: await member.add_roles(role, reason=f"XP Level {level}")
+                except: pass
 
-def update_profile(user_id, question):
-    p = profiles.get(str(user_id), {})
-    p["msg_count"] = p.get("msg_count", 0) + 1
-    topics = p.get("last_topics", [])
-    topics.append(question[:40])
-    p["last_topics"] = topics[-10:]
-    profiles[str(user_id)] = p
+# ── Auto Mod ───────────────────────────────────────────────────────────────
+spam_tracker: dict = {}
 
+async def run_automod(message, cfg):
+    if not cfg.get("enabled"): return False
+    content = message.content
+    uid = str(message.author.id)
+    now = time.time()
 
-# ── Watchlist ─────────────────────────────────────────────────────────────────
-def get_user_watchlist(user_id):
-    return load_json(WATCHLIST_FILE, {}).get(str(user_id), [])
+    # Spam check
+    if cfg.get("spam"):
+        if uid not in spam_tracker: spam_tracker[uid] = []
+        spam_tracker[uid] = [t for t in spam_tracker[uid] if now - t < 10]
+        spam_tracker[uid].append(now)
+        threshold = cfg.get("spam_threshold", 5)
+        if len(spam_tracker[uid]) >= threshold:
+            await punish(message, cfg, "spam")
+            return True
 
+    # Caps filter
+    if cfg.get("caps") and len(content) > 10:
+        if sum(1 for c in content if c.isupper()) / len(content) > 0.7:
+            await punish(message, cfg, "excessive caps")
+            return True
 
-def add_to_watchlist(user_id, title):
-    wl  = load_json(WATCHLIST_FILE, {})
-    uid = str(user_id)
-    if uid not in wl:
-        wl[uid] = []
-    if any(a["title"].lower() == title.lower() for a in wl[uid]):
-        return False, "already_exists"
-    if len(wl[uid]) >= 50:
-        return False, "limit_reached"
-    wl[uid].append({"title": title, "added": datetime.datetime.now().strftime("%Y-%m-%d")})
-    save_json(WATCHLIST_FILE, wl)
-    return True, "added"
-
-
-def remove_from_watchlist(user_id, title):
-    wl  = load_json(WATCHLIST_FILE, {})
-    uid = str(user_id)
-    if uid not in wl:
-        return False
-    before  = len(wl[uid])
-    wl[uid] = [a for a in wl[uid] if a["title"].lower() != title.lower()]
-    if len(wl[uid]) < before:
-        save_json(WATCHLIST_FILE, wl)
+    # Link filter
+    if cfg.get("links") and re.search(r'https?://|discord\.gg/', content, re.I):
+        await punish(message, cfg, "unauthorized link")
         return True
+
+    # Mention spam
+    if cfg.get("mentions") and len(message.mentions) >= 5:
+        await punish(message, cfg, "mention spam")
+        return True
+
+    # Banned words
+    lc = content.lower()
+    for word in cfg.get("banned_words", []):
+        if word.lower() in lc:
+            await punish(message, cfg, f"banned word")
+            return True
+
     return False
 
+async def punish(message, cfg, reason):
+    action = cfg.get("action", "delete")
+    member = message.author
+    try:
+        await message.delete()
+    except: pass
+    if action == "warn":
+        warns = load_json(WARNS_FILE, {})
+        gid = str(message.guild.id)
+        uid = str(member.id)
+        if gid not in warns: warns[gid] = {}
+        if uid not in warns[gid]: warns[gid][uid] = []
+        warns[gid][uid].append({"reason": reason, "time": datetime.datetime.now().isoformat()})
+        save_json(WARNS_FILE, warns)
+        try: await message.channel.send(f"⚠️ {member.mention} warned: {reason}", delete_after=5)
+        except: pass
+    elif action == "mute":
+        mute_role = discord.utils.get(message.guild.roles, name="Muted")
+        if mute_role:
+            try:
+                await member.add_roles(mute_role)
+                await asyncio.sleep(300)
+                await member.remove_roles(mute_role)
+            except: pass
+    elif action == "kick":
+        try: await member.kick(reason=f"AutoMod: {reason}")
+        except: pass
+    # Log
+    log_ch_name = cfg.get("log_channel", "")
+    if log_ch_name:
+        log_ch = discord.utils.get(message.guild.text_channels, name=log_ch_name.lstrip("#"))
+        if log_ch:
+            embed = discord.Embed(title="🛡️ AutoMod Action", color=0xFF2D55)
+            embed.add_field(name="User", value=f"{member} ({member.id})", inline=True)
+            embed.add_field(name="Reason", value=reason, inline=True)
+            embed.add_field(name="Action", value=action, inline=True)
+            embed.add_field(name="Channel", value=message.channel.mention, inline=True)
+            embed.timestamp = datetime.datetime.now()
+            try: await log_ch.send(embed=embed)
+            except: pass
 
-def clear_watchlist(user_id):
-    wl = load_json(WATCHLIST_FILE, {})
-    wl[str(user_id)] = []
-    save_json(WATCHLIST_FILE, wl)
+# ── Audit Logging ──────────────────────────────────────────────────────────
+async def audit_log(guild, cfg, embed):
+    if not cfg.get("enabled"): return
+    ch_name = cfg.get("log_channel", "")
+    if not ch_name: return
+    ch = discord.utils.get(guild.text_channels, name=ch_name.lstrip("#"))
+    if ch:
+        try: await ch.send(embed=embed)
+        except: pass
 
+# ── Ticket helpers ─────────────────────────────────────────────────────────
+async def create_ticket(guild, member, cfg):
+    tickets = load_json(TICKETS_FILE, {})
+    gid = str(guild.id)
+    uid = str(member.id)
+    if gid not in tickets: tickets[gid] = {}
 
-# ── Broadcast checker ─────────────────────────────────────────────────────────
-DISCORD_API = "https://discord.com/api/v10"
+    # Check max tickets
+    open_count = sum(1 for t in tickets[gid].values() if t.get("owner") == uid and t.get("status") == "open")
+    if open_count >= cfg.get("max_tickets", 1):
+        return None, "You already have an open ticket!"
 
+    # Find or create category
+    cat_name = cfg.get("ticket_category", "Support Tickets")
+    cat = discord.utils.get(guild.categories, name=cat_name)
+    if not cat:
+        try: cat = await guild.create_category(cat_name)
+        except: cat = None
 
-async def check_broadcast():
-    await bot.wait_until_ready()
-    while not bot.is_closed():
-        try:
-            if os.path.exists(BROADCAST_FILE):
-                broadcast = load_json(BROADCAST_FILE, {})
-                if broadcast and not broadcast.get("sent", True):
-                    msg = broadcast.get("message", "")
-                    if msg:
-                        sent_count = 0
-                        for guild in bot.guilds:
-                            if is_server_banned(str(guild.id)):
-                                continue
-                            chat_ch_name = get_chat_channel(str(guild.id))
-                            channel = None
-                            for ch in guild.text_channels:
-                                if ch.name == chat_ch_name and ch.permissions_for(guild.me).send_messages:
-                                    channel = ch
-                                    break
-                            if not channel:
-                                for ch in guild.text_channels:
-                                    if "kami" in ch.name.lower() and ch.permissions_for(guild.me).send_messages:
-                                        channel = ch
-                                        break
-                            if not channel and guild.system_channel:
-                                if guild.system_channel.permissions_for(guild.me).send_messages:
-                                    channel = guild.system_channel
-                            if not channel:
-                                for ch in guild.text_channels:
-                                    if ch.permissions_for(guild.me).send_messages:
-                                        channel = ch
-                                        break
-                            if channel:
-                                try:
-                                    embed = discord.Embed(
-                                        title="📢 KamiAI Announcement",
-                                        description=msg,
-                                        color=0xFF6B35,
-                                    )
-                                    embed.set_footer(text="KamiAI — God of Anime & Manga ⛩️")
-                                    await channel.send(embed=embed)
-                                    sent_count += 1
-                                except Exception as e:
-                                    print(f"Broadcast failed {guild.name}: {e}")
-                        broadcast["sent"] = True
-                        save_json(BROADCAST_FILE, broadcast)
-                        print(f"📢 Broadcast sent to {sent_count} servers!")
-        except Exception as e:
-            print(f"Broadcast error: {e}")
-        await asyncio.sleep(300)
+    # Support role
+    support_role = None
+    role_name = cfg.get("support_role", "")
+    if role_name:
+        support_role = discord.utils.get(guild.roles, name=role_name)
 
+    # Permissions
+    overwrites = {
+        guild.default_role: discord.PermissionOverwrite(read_messages=False),
+        member: discord.PermissionOverwrite(read_messages=True, send_messages=True),
+    }
+    if support_role:
+        overwrites[support_role] = discord.PermissionOverwrite(read_messages=True, send_messages=True)
 
-# ── Bot setup ─────────────────────────────────────────────────────────────────
-intents = discord.Intents.default()
-intents.message_content = True
-intents.members = True
-bot = commands.Bot(command_prefix="k!", intents=intents, help_command=None)
+    ticket_num = len(tickets[gid]) + 1
+    ch_name = f"ticket-{ticket_num:04d}"
+    try:
+        ch = await guild.create_text_channel(ch_name, category=cat, overwrites=overwrites)
+    except Exception as e:
+        return None, f"Failed to create channel: {e}"
 
+    ticket_id = str(ticket_num)
+    tickets[gid][ticket_id] = {"owner": uid, "channel": str(ch.id), "status": "open",
+                                "created": datetime.datetime.now().isoformat()}
+    save_json(TICKETS_FILE, tickets)
 
+    # Opening message
+    embed = discord.Embed(
+        title=f"🎟️ Ticket #{ticket_num}",
+        description=cfg.get("ticket_open_msg", "Support will be with you shortly! ⛩️"),
+        color=0xFF6B35
+    )
+    embed.add_field(name="Created by", value=member.mention, inline=True)
+    embed.set_footer(text="React with 🔒 or type k!close to close this ticket")
+    msg = await ch.send(embed=embed)
+    await msg.add_reaction("🔒")
+    return ch, None
+
+async def close_ticket(channel, guild, closer, cfg):
+    tickets = load_json(TICKETS_FILE, {})
+    gid = str(guild.id)
+    for tid, t in tickets.get(gid, {}).items():
+        if t.get("channel") == str(channel.id) and t.get("status") == "open":
+            t["status"] = "closed"
+            t["closed_by"] = str(closer.id)
+            t["closed_at"] = datetime.datetime.now().isoformat()
+            save_json(TICKETS_FILE, tickets)
+            embed = discord.Embed(title="🔒 Ticket Closed", description=f"Closed by {closer.mention}", color=0x888888)
+            await channel.send(embed=embed)
+            await asyncio.sleep(5)
+            try: await channel.delete()
+            except: pass
+            return True
+    return False
+
+# ── Trivia ─────────────────────────────────────────────────────────────────
+TRIVIA_Q = [
+    {"q":"In which anime does the main character eat Titan flesh to gain powers?","a":"Attack on Titan","opts":["One Piece","Attack on Titan","Naruto","Bleach"]},
+    {"q":"What is the name of the Demon Slayer Corps secret organization?","a":"Twelve Kizuki","opts":["Hashira","Twelve Kizuki","Demon Arts","Blood Demon Arts"]},
+    {"q":"Which studio animated Spirited Away?","a":"Studio Ghibli","opts":["Bones","MAPPA","Studio Ghibli","Kyoto Animation"]},
+    {"q":"What anime features the Nen power system?","a":"Hunter x Hunter","opts":["Naruto","Hunter x Hunter","Bleach","One Piece"]},
+    {"q":"What is Goku's home planet?","a":"Planet Vegeta","opts":["Earth","Namek","Planet Vegeta","Frieza's Planet"]},
+    {"q":"Which anime is set in the world of Alchemy?","a":"Fullmetal Alchemist","opts":["Black Clover","Fullmetal Alchemist","Soul Eater","Blue Exorcist"]},
+    {"q":"Who is the creator of One Piece?","a":"Eiichiro Oda","opts":["Masashi Kishimoto","Tite Kubo","Eiichiro Oda","Akira Toriyama"]},
+    {"q":"What power does Light Yagami gain in Death Note?","a":"A book that kills anyone whose name is written in it","opts":["Time travel","Mind control","A book that kills anyone whose name is written in it","Invisibility"]},
+    {"q":"Which anime features the Joestar family?","a":"JoJo's Bizarre Adventure","opts":["Berserk","Vagabond","JoJo's Bizarre Adventure","Kingdom"]},
+    {"q":"What is the name of Naruto's signature technique?","a":"Rasengan","opts":["Chidori","Rasengan","Kamui","Amaterasu"]},
+]
+
+active_trivia: dict = {}
+
+# ── Hangman ────────────────────────────────────────────────────────────────
+HANGMAN_WORDS = ["demon slayer","one piece","naruto","bleach","jujutsu kaisen","attack on titan",
+    "fullmetal alchemist","hunter x hunter","death note","dragon ball","sword art online",
+    "re zero","overlord","black clover","my hero academia","tokyo ghoul","fairy tail"]
+
+active_hangman: dict = {}
+
+# ── Bot setup ──────────────────────────────────────────────────────────────
+intents = discord.Intents.all()
+bot = commands.Bot(command_prefix=lambda b, m: get_prefix(m.guild.id) if m.guild else "k!", intents=intents, help_command=None)
+
+# ── Events ─────────────────────────────────────────────────────────────────
 @bot.event
 async def on_ready():
-    print(f"\n⛩️  KamiAI Discord Bot is ONLINE!")
-    print(f"🤖 Logged in as: {bot.user.name}")
-    print(f"🌐 Mode: API-only (AniList + Jikan + Groq)")
-    print(f"💬 Free chat: #{CHAT_CHANNEL}")
-    await bot.change_presence(
-        activity=discord.Activity(type=discord.ActivityType.watching, name="anime & manga ⛩️")
-    )
-    bot.loop.create_task(check_broadcast())
-    print("📢 Broadcast checker started!")
-
+    print(f"\n⛩️  KamiAI is ONLINE! Logged in as {bot.user.name}")
+    await bot.change_presence(activity=discord.Activity(type=discord.ActivityType.watching, name="anime & your server ⛩️"))
+    broadcast_checker.start()
+    stats_updater.start()
+    daily_tips.start()
+    yt_checker.start()
 
 @bot.event
 async def on_member_join(member):
-    guild_id = str(member.guild.id)
-    if is_server_banned(guild_id):
-        return
-    channel = member.guild.system_channel
-    if channel:
-        await channel.send(get_welcome_message(guild_id, member.display_name))
+    gid = str(member.guild.id)
+    if is_server_banned(gid): return
 
+    # Welcome
+    wcfg = get_module(gid, "welcome")
+    if wcfg.get("enabled") and wcfg.get("welcome_enabled"):
+        ch_name = wcfg.get("welcome_channel", "")
+        ch = discord.utils.get(member.guild.text_channels, name=ch_name.lstrip("#")) or member.guild.system_channel
+        if ch:
+            msg = wcfg.get("welcome_msg", "Welcome {user} to {server}! ⛩️")
+            msg = msg.replace("{user}", member.mention).replace("{server}", member.guild.name).replace("{count}", str(member.guild.member_count))
+            embed = discord.Embed(description=msg, color=0xFF6B35)
+            embed.set_thumbnail(url=member.display_avatar.url)
+            await ch.send(embed=embed)
+
+    # Auto-role
+    if wcfg.get("auto_role_enabled") and wcfg.get("auto_role"):
+        role = discord.utils.get(member.guild.roles, name=wcfg["auto_role"])
+        if role:
+            try: await member.add_roles(role)
+            except: pass
+
+    # Logging
+    lcfg = get_module(gid, "logging")
+    if lcfg.get("log_joins"):
+        embed = discord.Embed(title="📥 Member Joined", description=f"{member.mention} ({member.id})", color=0x39FF14)
+        embed.set_thumbnail(url=member.display_avatar.url)
+        embed.add_field(name="Account Age", value=str(datetime.datetime.now() - member.created_at).split('.')[0])
+        embed.timestamp = datetime.datetime.now()
+        await audit_log(member.guild, lcfg, embed)
+
+@bot.event
+async def on_member_remove(member):
+    gid = str(member.guild.id)
+
+    # Leave message
+    wcfg = get_module(gid, "welcome")
+    if wcfg.get("enabled") and wcfg.get("leave_enabled"):
+        ch_name = wcfg.get("leave_channel", "")
+        ch = discord.utils.get(member.guild.text_channels, name=ch_name.lstrip("#")) or member.guild.system_channel
+        if ch:
+            msg = wcfg.get("leave_msg", "{user} has left. 👋")
+            msg = msg.replace("{user}", str(member)).replace("{server}", member.guild.name)
+            await ch.send(msg)
+
+    # Logging
+    lcfg = get_module(gid, "logging")
+    if lcfg.get("log_joins"):
+        embed = discord.Embed(title="📤 Member Left", description=f"{member} ({member.id})", color=0xFF2D55)
+        embed.timestamp = datetime.datetime.now()
+        await audit_log(member.guild, lcfg, embed)
+
+@bot.event
+async def on_message_delete(message):
+    if message.author.bot or not message.guild: return
+    lcfg = get_module(str(message.guild.id), "logging")
+    if lcfg.get("log_messages"):
+        embed = discord.Embed(title="🗑️ Message Deleted", color=0xFF6B35)
+        embed.add_field(name="Author", value=f"{message.author} ({message.author.id})", inline=True)
+        embed.add_field(name="Channel", value=message.channel.mention, inline=True)
+        embed.add_field(name="Content", value=message.content[:1000] or "*(empty)*", inline=False)
+        embed.timestamp = datetime.datetime.now()
+        await audit_log(message.guild, lcfg, embed)
+
+@bot.event
+async def on_message_edit(before, after):
+    if before.author.bot or not before.guild or before.content == after.content: return
+    lcfg = get_module(str(before.guild.id), "logging")
+    if lcfg.get("log_messages"):
+        embed = discord.Embed(title="✏️ Message Edited", color=0xFFD700)
+        embed.add_field(name="Author", value=f"{before.author} ({before.author.id})", inline=True)
+        embed.add_field(name="Channel", value=before.channel.mention, inline=True)
+        embed.add_field(name="Before", value=before.content[:500] or "*(empty)*", inline=False)
+        embed.add_field(name="After",  value=after.content[:500],  inline=False)
+        embed.timestamp = datetime.datetime.now()
+        await audit_log(before.guild, lcfg, embed)
+
+@bot.event
+async def on_member_ban(guild, user):
+    lcfg = get_module(str(guild.id), "logging")
+    if lcfg.get("log_bans"):
+        embed = discord.Embed(title="🔨 Member Banned", description=f"{user} ({user.id})", color=0xFF0000)
+        embed.timestamp = datetime.datetime.now()
+        await audit_log(guild, lcfg, embed)
+
+@bot.event
+async def on_member_unban(guild, user):
+    lcfg = get_module(str(guild.id), "logging")
+    if lcfg.get("log_bans"):
+        embed = discord.Embed(title="✅ Member Unbanned", description=f"{user} ({user.id})", color=0x39FF14)
+        embed.timestamp = datetime.datetime.now()
+        await audit_log(guild, lcfg, embed)
+
+@bot.event
+async def on_raw_reaction_add(payload):
+    if payload.user_id == bot.user.id: return
+    gid = str(payload.guild_id)
+    rr = load_json(RR_FILE, {}).get(gid, {})
+    msg_id = str(payload.message_id)
+    if msg_id not in rr: return
+    guild = bot.get_guild(payload.guild_id)
+    if not guild: return
+    member = guild.get_member(payload.user_id)
+    if not member: return
+    emoji = str(payload.emoji)
+    for entry in rr[msg_id].get("entries", []):
+        if entry.get("emoji") == emoji:
+            role = discord.utils.get(guild.roles, name=entry["role"])
+            if role and role not in member.roles:
+                try: await member.add_roles(role)
+                except: pass
+    # Close ticket
+    if str(payload.emoji) == "🔒":
+        ch = guild.get_channel(payload.channel_id)
+        if ch:
+            tickets = load_json(TICKETS_FILE, {})
+            for t in tickets.get(gid, {}).values():
+                if t.get("channel") == str(ch.id) and t.get("status") == "open":
+                    await close_ticket(ch, guild, member, get_module(gid, "tickets"))
+                    break
+
+@bot.event
+async def on_raw_reaction_remove(payload):
+    if payload.user_id == bot.user.id: return
+    gid = str(payload.guild_id)
+    rr = load_json(RR_FILE, {}).get(gid, {})
+    msg_id = str(payload.message_id)
+    if msg_id not in rr: return
+    guild = bot.get_guild(payload.guild_id)
+    if not guild: return
+    member = guild.get_member(payload.user_id)
+    if not member: return
+    emoji = str(payload.emoji)
+    for entry in rr[msg_id].get("entries", []):
+        if entry.get("emoji") == emoji:
+            role = discord.utils.get(guild.roles, name=entry["role"])
+            if role and role in member.roles:
+                try: await member.remove_roles(role)
+                except: pass
 
 @bot.event
 async def on_message(message):
-    if message.author == bot.user:
-        return
+    if message.author.bot or not message.guild: return
     await bot.process_commands(message)
-    if message.content.startswith("k!"):
-        return
+    if message.content.startswith(get_prefix(message.guild.id)): return
 
-    guild_id = str(message.guild.id) if message.guild else None
-    if guild_id and is_server_banned(guild_id):
-        return
+    gid = str(message.guild.id)
+    if is_server_banned(gid): return
+    if is_user_blacklisted(message.author.id): return
 
-    chat_channel = get_chat_channel(guild_id) if guild_id else CHAT_CHANNEL
-    if message.channel.name != chat_channel:
-        return
+    # Auto mod
+    automod_cfg = get_module(gid, "automod")
+    if automod_cfg.get("enabled"):
+        blocked = await run_automod(message, automod_cfg)
+        if blocked: return
 
-    question = message.content.strip()
-    if not question:
-        return
+    # XP
+    xp_cfg = get_module(gid, "xp")
+    if xp_cfg.get("enabled") and xp_cfg.get("xp_messages", True):
+        await add_xp(message.guild, message.author, xp_cfg)
 
-    user_id  = str(message.author.id)
-    username = message.author.display_name
+    # Active hangman answer
+    if gid in active_hangman and message.channel.id == active_hangman[gid]["channel"]:
+        game = active_hangman[gid]
+        letter = message.content.strip().lower()
+        if len(letter) == 1 and letter.isalpha():
+            await handle_hangman_guess(message, game, letter)
+            return
 
-    if is_user_blacklisted(user_id):
-        return
-    if check_blacklisted_words(question):
-        await message.reply("⚠️ Your message contains restricted content! ⛩️")
-        return
+    # Chat channel check
+    ch = get_chat_channel(gid)
+    if message.channel.name != ch: return
 
-    limited, limit_msg = is_rate_limited(user_id)
+    limited, lmsg = is_rate_limited(message.author.id)
     if limited:
-        await message.reply(limit_msg)
+        await message.reply(lmsg)
         return
+
+    uid = str(message.author.id)
+    if uid not in chat_histories: chat_histories[uid] = []
+    q = message.content.strip()
+    if not q: return
 
     async with message.channel.typing():
-        profile = get_or_create_profile(user_id, username)
-        if user_id not in chat_histories:
-            chat_histories[user_id] = []
-        update_profile(user_id, question)
+        lang, eng, _ = detect_and_translate(q)
+        if lang == "English": lang = get_lang(gid)
+        el = eng.lower()
 
-        lang, english_q, _ = detect_and_translate(question)
-        if lang == "English" and guild_id:
-            s_lang = get_server_language(guild_id)
-            if s_lang != "English":
-                lang = s_lang
-
-        q = english_q.lower()
-
-        # ── Special keyword routing ──
-        if any(kw in q for kw in ["trending", "whats trending", "popular now", "hot anime"]):
-            anime_list = await get_trending_anime(8)
-            if anime_list:
-                lines = ["🔥 **Trending Anime Right Now** ⛩️\n"]
-                for i, a in enumerate(anime_list[:8], 1):
-                    title = a.get("title", {}).get("english") or a.get("title", {}).get("romaji", "?")
-                    score = f"⭐{round(a['averageScore']/10,1)}" if a.get("averageScore") else ""
-                    lines.append(f"**#{i}** {title[:35]} {score}")
+        if any(kw in el for kw in ["trending","whats popular","hot anime"]):
+            lst = await get_trending_anime(8)
+            lines = ["🔥 **Trending Now** ⛩️\n"]
+            for i,a in enumerate(lst,1):
+                t = a.get("title",{}).get("english") or a.get("title",{}).get("romaji","?")
+                s = f"⭐{round(a['averageScore']/10,1)}" if a.get("averageScore") else ""
+                lines.append(f"**#{i}** {t[:35]} {s}")
+            answer = "\n".join(lines)
+        elif any(kw in el for kw in ["this season","current season","seasonal"]):
+            season, year, lst = await get_current_season()
+            s_emoji = {"WINTER":"❄️","SPRING":"🌸","SUMMER":"☀️","FALL":"🍂"}.get(season,"📅")
+            lines = [f"{s_emoji} **{season.title()} {year}** ⛩️\n"]
+            for a in lst[:8]:
+                t = a.get("title",{}).get("english") or a.get("title",{}).get("romaji","?")
+                s = f"⭐{round(a['averageScore']/10,1)}" if a.get("averageScore") else ""
+                lines.append(f"🎌 {t[:35]} {s}")
+            answer = "\n".join(lines)
+        elif any(kw in el for kw in ["airing today","schedule","airing now"]):
+            day, sched = await get_todays_schedule()
+            if sched:
+                lines = [f"📅 **{day}'s Lineup** ⛩️\n"]
+                for a in sched[:10]:
+                    lines.append(f"🕐 `{a['airing_time']}` **{a['title'][:30]}** Ep{a['episode']}")
                 answer = "\n".join(lines)
             else:
-                answer = "😅 Can't fetch trending right now! Try `k!trending` ⛩️"
-
-        elif any(kw in q for kw in ["this season", "current season", "seasonal anime", "spring anime", "summer anime", "fall anime", "winter anime"]):
-            season, year, anime_list = await get_current_season()
-            if anime_list:
-                s_emoji = {"WINTER": "❄️", "SPRING": "🌸", "SUMMER": "☀️", "FALL": "🍂"}.get(season, "📅")
-                lines = [f"{s_emoji} **{season.title()} {year} Anime** ⛩️\n"]
-                for a in anime_list[:8]:
-                    title = a.get("title", {}).get("english") or a.get("title", {}).get("romaji", "?")
-                    score = f"⭐{round(a['averageScore']/10,1)}" if a.get("averageScore") else ""
-                    lines.append(f"🎌 {title[:35]} {score}")
-                answer = "\n".join(lines)
-            else:
-                answer = "😅 Can't fetch season anime right now! Try `k!season` ⛩️"
-
-        elif any(kw in q for kw in ["anime news", "latest news", "manga news"]):
-            news = await get_anime_news(4)
-            if news:
-                lines = ["📰 **Latest Anime News** ⛩️\n"]
-                for item in news[:4]:
-                    lines.append(
-                        f"📌 **{item.get('title','')[:60]}**\n"
-                        f"{item.get('excerpt','')[:100]}...\n"
-                        f"[Read More]({item.get('url','')})"
-                    )
-                answer = "\n\n".join(lines)
-            else:
-                answer = "😅 News unavailable right now! Try `k!news` ⛩️"
-
-        elif any(kw in q for kw in ["latest chapter", "new chapter", "manga update", "chapter release"]):
-            chapters = await get_latest_chapters(6)
-            if chapters:
-                lines = ["📖 **Latest Manga Chapters** ⛩️\n"]
-                for ch in chapters[:6]:
-                    lines.append(f"📚 **{ch['manga'][:30]}** — Ch.{ch['chapter']} → [Read]({ch['url']})")
-                answer = "\n".join(lines)
-            else:
-                answer = "😅 Can't fetch chapters right now! Try `k!chapters` ⛩️"
-
-        elif any(kw in q for kw in ["new episode", "latest episode", "crunchyroll", "just dropped"]):
-            episodes = await get_crunchyroll_episodes(6)
-            if episodes:
-                lines = ["🎬 **New on Crunchyroll** ⛩️\n"]
-                for ep in episodes[:6]:
-                    lines.append(f"▶️ [{ep['title'][:50]}]({ep['url']})")
-                answer = "\n".join(lines)
-            else:
-                answer = "😅 Can't fetch episodes right now! ⛩️"
-
-        elif any(kw in q for kw in ["airing today", "today's anime", "what's airing", "schedule", "airing now", "anime today"]):
-            day, schedule = await get_todays_schedule()
-            if schedule:
-                lines = [f"📅 **{day}'s Anime Lineup** — {len(schedule)} airing today! ⛩️\n"]
-                for a in schedule[:12]:
-                    lines.append(f"🕐 `{a['airing_time']}` » **{a['title'][:35]}** → Ep {a['episode']}")
-                answer = "\n".join(lines)
-                if len(answer) > 1900:
-                    answer = answer[:1900] + "\n... Use `k!schedule` for full list ⛩️"
-            else:
-                answer = "😅 Schedule unavailable right now. Try `k!schedule` ⛩️"
-
-        elif is_casual(english_q):
-            answer = casual_response(question, chat_histories[user_id], lang, username)
-
+                answer = "😅 Schedule unavailable right now!"
+        elif is_casual(eng):
+            answer = casual_response(q, chat_histories[uid], lang, message.author.display_name)
         else:
-            genre = detect_genre(english_q)
+            genre = detect_genre(eng)
             if genre:
-                anime_list = await get_genre_anime(genre, 8)
-                context = [
-                    f"Title: {(a.get('title',{}).get('english') or a.get('title',{}).get('romaji','?'))}\n"
-                    f"Score: {round(a['averageScore']/10,1) if a.get('averageScore') else 'N/A'}/10\n"
-                    f"Genres: {', '.join(a.get('genres',[])[:3])}"
-                    for a in anime_list
-                ]
+                lst = await get_genre_anime(genre, 8)
+                ctx = [f"Title: {(a.get('title',{}).get('english') or a.get('title',{}).get('romaji','?'))}\nScore: {round(a['averageScore']/10,1) if a.get('averageScore') else 'N/A'}/10" for a in lst]
             else:
-                context = await build_context(english_q)
-            answer = ask_groq(question, context, chat_histories[user_id], lang, username)
+                ctx = await build_context(eng)
+            answer = ask_groq(q, ctx, chat_histories[uid], lang, message.author.display_name)
 
-        chat_histories[user_id].append({"role": "user",      "content": question})
-        chat_histories[user_id].append({"role": "assistant", "content": answer})
-        if len(chat_histories[user_id]) > 20:
-            chat_histories[user_id] = chat_histories[user_id][-20:]
+        chat_histories[uid].append({"role":"user","content":q})
+        chat_histories[uid].append({"role":"assistant","content":answer})
+        if len(chat_histories[uid]) > 20: chat_histories[uid] = chat_histories[uid][-20:]
 
-        await message.channel.send(answer)
-
+        # Chunk long replies
+        if len(answer) <= 2000:
+            await message.channel.send(answer)
+        else:
+            for i in range(0, len(answer), 1990):
+                await message.channel.send(answer[i:i+1990])
 
 @bot.event
 async def on_command_error(ctx, error):
     if isinstance(error, commands.MissingRequiredArgument):
-        await ctx.reply("⚠️ Missing argument! Use `k!help` to see commands! ⛩️")
+        await ctx.reply("⚠️ Missing argument! Use `k!help` ⛩️")
+    elif isinstance(error, commands.MissingPermissions):
+        await ctx.reply("⛔ You don't have permission for that!")
     elif isinstance(error, commands.CommandNotFound):
         pass
 
+# ── Permission check helper ────────────────────────────────────────────────
+async def mod_check(ctx):
+    if not ctx.author.guild_permissions.manage_messages:
+        await ctx.reply("⛔ You need **Manage Messages** permission!")
+        return False
+    return True
 
-# ═════════════════════════════════════════════════════════════════════════════
-# Helper — check server permissions before running a command
-# ═════════════════════════════════════════════════════════════════════════════
-async def check_server(ctx, cmd=None) -> tuple[bool, str]:
-    guild_id = str(ctx.guild.id) if ctx.guild else None
-    if guild_id and is_server_banned(guild_id):
-        await ctx.reply("⛩️ KamiAI is not available in this server.")
-        return False, "English"
-    if cmd and guild_id and not is_command_enabled(guild_id, cmd):
-        await ctx.reply(f"⚠️ `k!{cmd}` is disabled in this server!")
-        return False, "English"
-    lang = get_server_language(guild_id) if guild_id else "English"
-    return True, lang
+async def admin_check(ctx):
+    if not ctx.author.guild_permissions.administrator:
+        await ctx.reply("⛔ You need **Administrator** permission!")
+        return False
+    return True
 
+# ═══════════════════════════════════════════════════════════════════════════
+# MODERATION COMMANDS
+# ═══════════════════════════════════════════════════════════════════════════
 
-# ═════════════════════════════════════════════════════════════════════════════
-# Commands
-# ═════════════════════════════════════════════════════════════════════════════
+@bot.command(name="ban")
+@commands.has_permissions(ban_members=True)
+async def ban_cmd(ctx, member: discord.Member, *, reason="No reason provided"):
+    await member.ban(reason=reason)
+    embed = discord.Embed(title="🔨 Banned", description=f"**{member}** has been banned", color=0xFF0000)
+    embed.add_field(name="Reason", value=reason)
+    embed.add_field(name="Moderator", value=ctx.author.mention)
+    await ctx.send(embed=embed)
+
+@bot.command(name="kick")
+@commands.has_permissions(kick_members=True)
+async def kick_cmd(ctx, member: discord.Member, *, reason="No reason provided"):
+    await member.kick(reason=reason)
+    embed = discord.Embed(title="👢 Kicked", description=f"**{member}** has been kicked", color=0xFF6B35)
+    embed.add_field(name="Reason", value=reason)
+    await ctx.send(embed=embed)
+
+@bot.command(name="mute")
+@commands.has_permissions(manage_roles=True)
+async def mute_cmd(ctx, member: discord.Member, duration: int = 10, *, reason="No reason"):
+    mute_role = discord.utils.get(ctx.guild.roles, name="Muted")
+    if not mute_role:
+        mute_role = await ctx.guild.create_role(name="Muted")
+        for ch in ctx.guild.channels:
+            try: await ch.set_permissions(mute_role, send_messages=False, speak=False)
+            except: pass
+    await member.add_roles(mute_role, reason=reason)
+    embed = discord.Embed(title="🔇 Muted", description=f"**{member}** muted for {duration} minutes", color=0xFFD700)
+    embed.add_field(name="Reason", value=reason)
+    await ctx.send(embed=embed)
+    await asyncio.sleep(duration * 60)
+    await member.remove_roles(mute_role)
+
+@bot.command(name="unmute")
+@commands.has_permissions(manage_roles=True)
+async def unmute_cmd(ctx, member: discord.Member):
+    mute_role = discord.utils.get(ctx.guild.roles, name="Muted")
+    if mute_role and mute_role in member.roles:
+        await member.remove_roles(mute_role)
+        await ctx.reply(f"🔊 {member.mention} has been unmuted!")
+
+@bot.command(name="warn")
+@commands.has_permissions(manage_messages=True)
+async def warn_cmd(ctx, member: discord.Member, *, reason="No reason"):
+    warns = load_json(WARNS_FILE, {})
+    gid, uid = str(ctx.guild.id), str(member.id)
+    if gid not in warns: warns[gid] = {}
+    if uid not in warns[gid]: warns[gid][uid] = []
+    warns[gid][uid].append({"reason": reason, "mod": str(ctx.author.id), "time": datetime.datetime.now().isoformat()})
+    save_json(WARNS_FILE, warns)
+    count = len(warns[gid][uid])
+    embed = discord.Embed(title="⚠️ Warning Issued", color=0xFFD700)
+    embed.add_field(name="User", value=member.mention, inline=True)
+    embed.add_field(name="Warning #", value=str(count), inline=True)
+    embed.add_field(name="Reason", value=reason, inline=False)
+    await ctx.send(embed=embed)
+
+@bot.command(name="warns")
+async def warns_cmd(ctx, member: discord.Member = None):
+    member = member or ctx.author
+    warns = load_json(WARNS_FILE, {})
+    wlist = warns.get(str(ctx.guild.id), {}).get(str(member.id), [])
+    if not wlist:
+        await ctx.reply(f"{member.mention} has no warnings ✅")
+        return
+    embed = discord.Embed(title=f"⚠️ Warnings for {member}", color=0xFFD700)
+    for i, w in enumerate(wlist[-10:], 1):
+        embed.add_field(name=f"#{i}", value=f"{w['reason']} — <t:{int(datetime.datetime.fromisoformat(w['time']).timestamp())}:R>", inline=False)
+    await ctx.send(embed=embed)
+
+@bot.command(name="clearwarns")
+@commands.has_permissions(manage_messages=True)
+async def clearwarns_cmd(ctx, member: discord.Member):
+    warns = load_json(WARNS_FILE, {})
+    gid = str(ctx.guild.id)
+    if gid in warns and str(member.id) in warns[gid]:
+        warns[gid][str(member.id)] = []
+        save_json(WARNS_FILE, warns)
+    await ctx.reply(f"✅ Cleared all warnings for {member.mention}")
+
+@bot.command(name="purge", aliases=["clear"])
+@commands.has_permissions(manage_messages=True)
+async def purge_cmd(ctx, amount: int = 10):
+    if amount < 1 or amount > 100:
+        await ctx.reply("⚠️ Amount must be 1–100!")
+        return
+    deleted = await ctx.channel.purge(limit=amount + 1)
+    await ctx.send(f"🧹 Deleted {len(deleted)-1} messages!", delete_after=5)
+
+@bot.command(name="slowmode")
+@commands.has_permissions(manage_channels=True)
+async def slowmode_cmd(ctx, seconds: int = 0):
+    await ctx.channel.edit(slowmode_delay=seconds)
+    if seconds == 0:
+        await ctx.reply("⚡ Slowmode disabled!")
+    else:
+        await ctx.reply(f"🐌 Slowmode set to {seconds} seconds!")
+
+@bot.command(name="lock")
+@commands.has_permissions(manage_channels=True)
+async def lock_cmd(ctx):
+    await ctx.channel.set_permissions(ctx.guild.default_role, send_messages=False)
+    await ctx.reply("🔒 Channel locked!")
+
+@bot.command(name="unlock")
+@commands.has_permissions(manage_channels=True)
+async def unlock_cmd(ctx):
+    await ctx.channel.set_permissions(ctx.guild.default_role, send_messages=True)
+    await ctx.reply("🔓 Channel unlocked!")
+
+# ═══════════════════════════════════════════════════════════════════════════
+# XP COMMANDS
+# ═══════════════════════════════════════════════════════════════════════════
+
+@bot.command(name="rank", aliases=["level","xp"])
+async def rank_cmd(ctx, member: discord.Member = None):
+    member = member or ctx.author
+    data = get_xp_data()
+    gid, uid = str(ctx.guild.id), str(member.id)
+    info = data.get(gid, {}).get(uid, {"xp": 0, "level": 0})
+    xp = info["xp"]
+    level = xp_to_level(xp)
+    # XP needed for next level
+    xp_needed = int(100 * (level + 1) * 1.5)
+    # XP in current level
+    xp_in_level = xp
+    for l in range(level):
+        xp_in_level -= int(100 * (l + 1) * 1.5)
+    embed = discord.Embed(title=f"⭐ {member.display_name}", color=0xFFD700)
+    embed.set_thumbnail(url=member.display_avatar.url)
+    embed.add_field(name="Level", value=str(level), inline=True)
+    embed.add_field(name="XP", value=f"{xp_in_level} / {xp_needed}", inline=True)
+    embed.add_field(name="Total XP", value=str(xp), inline=True)
+    # Progress bar
+    pct = int(xp_in_level / xp_needed * 20) if xp_needed > 0 else 0
+    bar = "█" * pct + "░" * (20 - pct)
+    embed.add_field(name="Progress", value=f"`{bar}` {int(xp_in_level/xp_needed*100) if xp_needed>0 else 0}%", inline=False)
+    embed.set_footer(text="KamiAI Levels ⛩️")
+    await ctx.send(embed=embed)
+
+@bot.command(name="leaderboard", aliases=["lb","top"])
+async def lb_cmd(ctx):
+    data = get_xp_data()
+    gid = str(ctx.guild.id)
+    guild_data = data.get(gid, {})
+    if not guild_data:
+        await ctx.reply("No XP data yet! Start chatting to earn XP ⛩️")
+        return
+    sorted_users = sorted(guild_data.items(), key=lambda x: x[1].get("xp", 0), reverse=True)[:10]
+    embed = discord.Embed(title="🏆 XP Leaderboard", color=0xFFD700)
+    medals = ["🥇","🥈","🥉"] + ["4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣","🔟"]
+    for i, (uid, info) in enumerate(sorted_users):
+        member = ctx.guild.get_member(int(uid))
+        name = member.display_name if member else f"User {uid[:6]}"
+        level = xp_to_level(info.get("xp", 0))
+        embed.add_field(name=f"{medals[i]} {name}", value=f"Level {level} · {info.get('xp',0)} XP", inline=False)
+    embed.set_footer(text="KamiAI Levels ⛩️")
+    await ctx.send(embed=embed)
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TICKET COMMANDS
+# ═══════════════════════════════════════════════════════════════════════════
+
+@bot.command(name="ticket")
+async def ticket_cmd(ctx, sub: str = "new"):
+    gid = str(ctx.guild.id)
+    tcfg = get_module(gid, "tickets")
+    if not tcfg.get("enabled"):
+        await ctx.reply("🎟️ Ticket system is not enabled in this server!")
+        return
+    if sub in ["new","open","create"]:
+        ch, err = await create_ticket(ctx.guild, ctx.author, tcfg)
+        if err:
+            await ctx.reply(f"⚠️ {err}")
+        else:
+            await ctx.reply(f"🎟️ Ticket created: {ch.mention}")
+    elif sub in ["close","done"]:
+        closed = await close_ticket(ctx.channel, ctx.guild, ctx.author, tcfg)
+        if not closed:
+            await ctx.reply("⚠️ This doesn't look like an open ticket!")
+    elif sub == "panel":
+        if not ctx.author.guild_permissions.administrator:
+            await ctx.reply("⛔ Admin only!"); return
+        embed = discord.Embed(
+            title="🎟️ Support Tickets",
+            description="Click the button below or run `k!ticket new` to open a support ticket!\nA private channel will be created just for you.",
+            color=0xFF6B35
+        )
+        embed.set_footer(text="KamiAI Support ⛩️")
+        msg = await ctx.send(embed=embed)
+        await msg.add_reaction("🎟️")
+        await ctx.message.delete()
+
+@bot.command(name="close")
+async def close_cmd(ctx):
+    gid = str(ctx.guild.id)
+    tcfg = get_module(gid, "tickets")
+    closed = await close_ticket(ctx.channel, ctx.guild, ctx.author, tcfg)
+    if not closed:
+        await ctx.reply("⚠️ This doesn't look like an open ticket!")
+
+# ═══════════════════════════════════════════════════════════════════════════
+# REACTION ROLES
+# ═══════════════════════════════════════════════════════════════════════════
+
+@bot.command(name="rr")
+@commands.has_permissions(administrator=True)
+async def rr_cmd(ctx, sub: str = "create"):
+    gid = str(ctx.guild.id)
+    rrcfg = get_module(gid, "reaction_roles")
+    if sub == "create":
+        embed = discord.Embed(
+            title=rrcfg.get("rr_title", "🎭 Choose your roles!"),
+            description=rrcfg.get("rr_desc", "React to assign yourself a role!"),
+            color=0xFF69B4
+        )
+        embed.set_footer(text="KamiAI Reaction Roles ⛩️")
+        msg = await ctx.send(embed=embed)
+        rr_data = load_json(RR_FILE, {})
+        if gid not in rr_data: rr_data[gid] = {}
+        rr_data[gid][str(msg.id)] = {"entries": [], "unique": rrcfg.get("rr_unique", False)}
+        save_json(RR_FILE, rr_data)
+        await ctx.reply(f"✅ Reaction role panel created! Message ID: `{msg.id}`\nNow use `k!rr add {msg.id} 🎭 RoleName` to add roles.")
+    elif sub == "add":
+        await ctx.reply("Usage: `k!rradd <message_id> <emoji> <role_name>`")
+
+@bot.command(name="rradd")
+@commands.has_permissions(administrator=True)
+async def rradd_cmd(ctx, msg_id: str, emoji: str, *, role_name: str):
+    gid = str(ctx.guild.id)
+    role = discord.utils.get(ctx.guild.roles, name=role_name)
+    if not role:
+        await ctx.reply(f"⚠️ Role '{role_name}' not found!")
+        return
+    rr_data = load_json(RR_FILE, {})
+    if gid not in rr_data or msg_id not in rr_data[gid]:
+        await ctx.reply("⚠️ Reaction role panel not found!")
+        return
+    rr_data[gid][msg_id]["entries"].append({"emoji": emoji, "role": role_name})
+    save_json(RR_FILE, rr_data)
+    # Add reaction to panel message
+    try:
+        ch_msg = None
+        for ch in ctx.guild.text_channels:
+            try:
+                ch_msg = await ch.fetch_message(int(msg_id))
+                if ch_msg: break
+            except: continue
+        if ch_msg: await ch_msg.add_reaction(emoji)
+    except: pass
+    await ctx.reply(f"✅ Added {emoji} → **{role_name}**")
+
+# ═══════════════════════════════════════════════════════════════════════════
+# TRIVIA & GAMES
+# ═══════════════════════════════════════════════════════════════════════════
+
+@bot.command(name="trivia")
+async def trivia_cmd(ctx):
+    gid = str(ctx.guild.id)
+    tcfg = get_module(gid, "trivia")
+    if gid in active_trivia:
+        await ctx.reply("⚠️ A trivia game is already running!")
+        return
+    q = random.choice(TRIVIA_Q)
+    opts = q["opts"].copy()
+    random.shuffle(opts)
+    letters = ["🇦","🇧","🇨","🇩"]
+    correct_letter = letters[opts.index(q["a"])]
+    embed = discord.Embed(title="🎮 Anime Trivia!", description=q["q"], color=0xFFD700)
+    for i, (l, o) in enumerate(zip(letters, opts)):
+        embed.add_field(name=l, value=o, inline=True)
+    timeout = tcfg.get("trivia_timeout", 30)
+    embed.set_footer(text=f"You have {timeout} seconds! React with the correct letter.")
+    msg = await ctx.send(embed=embed)
+    for l in letters: await msg.add_reaction(l)
+    active_trivia[gid] = {"msg_id": msg.id, "correct": correct_letter, "answer": q["a"],
+                           "channel": ctx.channel.id, "xp_reward": tcfg.get("trivia_xp", 10)}
+
+    await asyncio.sleep(timeout)
+    if gid in active_trivia and active_trivia[gid]["msg_id"] == msg.id:
+        del active_trivia[gid]
+        await ctx.send(f"⏰ Time's up! The answer was: **{q['a']}**")
+
+@bot.event
+async def on_reaction_add(reaction, user):
+    if user.bot or not reaction.message.guild: return
+    gid = str(reaction.message.guild.id)
+    if gid in active_trivia:
+        game = active_trivia[gid]
+        if reaction.message.id == game["msg_id"] and str(reaction.emoji) == game["correct"]:
+            del active_trivia[gid]
+            xp_reward = game.get("xp_reward", 10)
+            # Award XP
+            data = get_xp_data()
+            uid = str(user.id)
+            if gid not in data: data[gid] = {}
+            if uid not in data[gid]: data[gid][uid] = {"xp": 0, "level": 0}
+            data[gid][uid]["xp"] += xp_reward
+            save_json(xp_data := data, XP_FILE)
+            save_json(data, XP_FILE)
+            await reaction.message.channel.send(f"🎉 {user.mention} got it right! **{game['answer']}** +{xp_reward} XP ⛩️")
+
+@bot.command(name="quiz")
+async def quiz_cmd(ctx):
+    """Anime character guessing quiz using AniList"""
+    gid = str(ctx.guild.id)
+    async with ctx.typing():
+        chars = ["Levi Ackerman","Naruto Uzumaki","Goku","Ichigo Kurosaki","Edward Elric",
+                 "Killua Zoldyck","Itachi Uchiha","Light Yagami","Saitama","Luffy"]
+        char_name = random.choice(chars)
+        char = await get_character_info(char_name)
+        if not char:
+            await ctx.reply("😅 Couldn't fetch a character right now!")
+            return
+        desc = (char.get("description","") or "")[:300].replace("\n"," ")
+        embed = discord.Embed(title="👤 Who am I?", description=f"*{desc}...*", color=0x00F5FF)
+        embed.set_footer(text="Type the character's name! k!reveal to give up")
+        if char.get("image",{}).get("medium"):
+            embed.set_thumbnail(url=char["image"]["medium"])
+        await ctx.send(embed=embed)
+        active_trivia[f"quiz_{gid}"] = {"answer": char_name.lower(), "channel": ctx.channel.id}
+
+@bot.command(name="reveal")
+async def reveal_cmd(ctx):
+    gid = str(ctx.guild.id)
+    key = f"quiz_{gid}"
+    if key in active_trivia:
+        ans = active_trivia[key]["answer"]
+        del active_trivia[key]
+        await ctx.reply(f"The answer was: **{ans.title()}**!")
+
+@bot.command(name="hangman")
+async def hangman_cmd(ctx):
+    gid = str(ctx.guild.id)
+    if gid in active_hangman:
+        await ctx.reply("⚠️ A hangman game is already running! Use `k!hangstop` to stop it.")
+        return
+    word = random.choice(HANGMAN_WORDS)
+    display = " ".join("_" if c != " " else "/" for c in word)
+    active_hangman[gid] = {"word": word, "display": list(word), "guessed": [], "wrong": 0, "channel": ctx.channel.id}
+    masked = " ".join("_" if c not in [] and c != " " else c for c in word)
+    embed = discord.Embed(title="🔤 Anime Hangman!", description=f"`{masked.upper()}`\n\nGuess by typing a single letter!", color=0xFF69B4)
+    embed.set_footer(text="6 wrong guesses = game over!")
+    await ctx.send(embed=embed)
+
+async def handle_hangman_guess(message, game, letter):
+    word = game["word"]
+    if letter in game["guessed"]:
+        await message.add_reaction("🔄"); return
+    game["guessed"].append(letter)
+    if letter in word:
+        await message.add_reaction("✅")
+    else:
+        game["wrong"] += 1
+        await message.add_reaction("❌")
+    masked = " ".join(c.upper() if c in game["guessed"] or c == " " else "_" for c in word)
+    HANG = ["😊","😐","😟","😨","😰","😱","☠️"]
+    face = HANG[min(game["wrong"], 6)]
+    guessed_str = " ".join(g.upper() for g in game["guessed"]) or "None"
+    gid = str(message.guild.id)
+    if game["wrong"] >= 6:
+        del active_hangman[gid]
+        await message.channel.send(f"☠️ Game over! The word was **{word.upper()}**")
+        return
+    if all(c in game["guessed"] or c == " " for c in word):
+        del active_hangman[gid]
+        await message.channel.send(f"🎉 {message.author.mention} got it! The word was **{word.upper()}**!")
+        return
+    embed = discord.Embed(title=f"🔤 Hangman {face}", description=f"`{masked}`\nWrong: {game['wrong']}/6\nGuessed: {guessed_str}", color=0xFF69B4)
+    await message.channel.send(embed=embed)
+
+@bot.command(name="hangstop")
+async def hangstop_cmd(ctx):
+    gid = str(ctx.guild.id)
+    if gid in active_hangman:
+        word = active_hangman[gid]["word"]
+        del active_hangman[gid]
+        await ctx.reply(f"Game stopped! The word was **{word.upper()}**")
+
+# ═══════════════════════════════════════════════════════════════════════════
+# SERVER STATS CHANNELS
+# ═══════════════════════════════════════════════════════════════════════════
+
+@bot.command(name="setupstats")
+@commands.has_permissions(administrator=True)
+async def setupstats_cmd(ctx):
+    gid = str(ctx.guild.id)
+    scfg = get_module(gid, "serverstats")
+    if not scfg.get("enabled"):
+        await ctx.reply("⚠️ Enable the Server Stats module in the dashboard first!")
+        return
+    guild = ctx.guild
+    cat_name = scfg.get("stats_category", "📊 Server Stats")
+    cat = discord.utils.get(guild.categories, name=cat_name)
+    if not cat:
+        cat = await guild.create_category(cat_name)
+    # Overwrites — read-only for everyone
+    ow = {guild.default_role: discord.PermissionOverwrite(connect=False, view_channel=True)}
+    created = []
+    if scfg.get("stat_members"):
+        ch = await guild.create_voice_channel(f"👥 Members: {guild.member_count}", category=cat, overwrites=ow)
+        created.append(ch.name)
+    if scfg.get("stat_online"):
+        online = sum(1 for m in guild.members if m.status != discord.Status.offline)
+        ch = await guild.create_voice_channel(f"🟢 Online: {online}", category=cat, overwrites=ow)
+        created.append(ch.name)
+    if scfg.get("stat_bots"):
+        bots = sum(1 for m in guild.members if m.bot)
+        ch = await guild.create_voice_channel(f"🤖 Bots: {bots}", category=cat, overwrites=ow)
+        created.append(ch.name)
+    if scfg.get("stat_boosts"):
+        ch = await guild.create_voice_channel(f"🚀 Boosts: {guild.premium_subscription_count}", category=cat, overwrites=ow)
+        created.append(ch.name)
+    await ctx.reply(f"✅ Created stat channels: {', '.join(created) or 'None (enable stats in dashboard)'}")
+
+# ═══════════════════════════════════════════════════════════════════════════
+# UTILITY COMMANDS
+# ═══════════════════════════════════════════════════════════════════════════
+
+@bot.command(name="serverinfo")
+async def serverinfo_cmd(ctx):
+    g = ctx.guild
+    embed = discord.Embed(title=g.name, color=0x4169E1)
+    if g.icon: embed.set_thumbnail(url=g.icon.url)
+    embed.add_field(name="👥 Members",  value=g.member_count, inline=True)
+    embed.add_field(name="🤖 Bots",     value=sum(1 for m in g.members if m.bot), inline=True)
+    embed.add_field(name="📺 Channels", value=len(g.channels), inline=True)
+    embed.add_field(name="🎭 Roles",    value=len(g.roles), inline=True)
+    embed.add_field(name="🚀 Boosts",   value=g.premium_subscription_count, inline=True)
+    embed.add_field(name="📅 Created",  value=g.created_at.strftime("%d %b %Y"), inline=True)
+    embed.set_footer(text=f"ID: {g.id}")
+    await ctx.send(embed=embed)
+
+@bot.command(name="userinfo", aliases=["whois"])
+async def userinfo_cmd(ctx, member: discord.Member = None):
+    member = member or ctx.author
+    embed = discord.Embed(title=str(member), color=member.color)
+    embed.set_thumbnail(url=member.display_avatar.url)
+    embed.add_field(name="ID", value=member.id, inline=True)
+    embed.add_field(name="Joined", value=member.joined_at.strftime("%d %b %Y") if member.joined_at else "?", inline=True)
+    embed.add_field(name="Account", value=member.created_at.strftime("%d %b %Y"), inline=True)
+    roles = [r.mention for r in reversed(member.roles) if r.name != "@everyone"]
+    embed.add_field(name=f"Roles ({len(roles)})", value=" ".join(roles[:5]) or "None", inline=False)
+    await ctx.send(embed=embed)
+
+@bot.command(name="avatar", aliases=["av","pfp"])
+async def avatar_cmd(ctx, member: discord.Member = None):
+    member = member or ctx.author
+    embed = discord.Embed(title=f"{member.display_name}'s Avatar", color=0x00F5FF)
+    embed.set_image(url=member.display_avatar.url)
+    await ctx.send(embed=embed)
+
+@bot.command(name="ping")
+async def ping_cmd(ctx):
+    latency = round(bot.latency * 1000)
+    color = 0x39FF14 if latency < 100 else 0xFFD700 if latency < 200 else 0xFF2D55
+    embed = discord.Embed(title="🏓 Pong!", color=color)
+    embed.add_field(name="Latency", value=f"{latency}ms")
+    await ctx.send(embed=embed)
+
+@bot.command(name="embed")
+@commands.has_permissions(manage_messages=True)
+async def embed_cmd(ctx, title: str, *, description: str):
+    embed = discord.Embed(title=title, description=description, color=0xFF6B35)
+    embed.set_footer(text=f"Posted by {ctx.author.display_name}")
+    await ctx.message.delete()
+    await ctx.send(embed=embed)
+
+@bot.command(name="poll")
+async def poll_cmd(ctx, question: str, *options):
+    if len(options) < 2:
+        await ctx.reply("⚠️ Provide at least 2 options! `k!poll \"Question\" \"Option1\" \"Option2\"`")
+        return
+    if len(options) > 10:
+        await ctx.reply("⚠️ Max 10 options!")
+        return
+    numbers = ["1️⃣","2️⃣","3️⃣","4️⃣","5️⃣","6️⃣","7️⃣","8️⃣","9️⃣","🔟"]
+    embed = discord.Embed(title=f"📊 {question}", color=0xFFD700)
+    for i, (num, opt) in enumerate(zip(numbers, options)):
+        embed.add_field(name=f"{num} {opt}", value="\u200b", inline=False)
+    embed.set_footer(text=f"Poll by {ctx.author.display_name}")
+    msg = await ctx.send(embed=embed)
+    for n in numbers[:len(options)]: await msg.add_reaction(n)
+
+@bot.command(name="setprefix")
+@commands.has_permissions(administrator=True)
+async def setprefix_cmd(ctx, prefix: str):
+    configs = load_json(CONFIGS_FILE, {})
+    gid = str(ctx.guild.id)
+    if gid not in configs: configs[gid] = {}
+    configs[gid]["prefix"] = prefix
+    save_json(CONFIGS_FILE, configs)
+    await ctx.reply(f"✅ Prefix set to `{prefix}`")
+
+# ═══════════════════════════════════════════════════════════════════════════
+# ANIME COMMANDS (existing, kept)
+# ═══════════════════════════════════════════════════════════════════════════
+
 @bot.command(name="help")
-async def help_command(ctx):
-    embed = discord.Embed(
-        title="⛩️ KamiAI Commands",
-        description=f"Just chat freely in **#{CHAT_CHANNEL}** — no commands needed!\nOr use these for specific things:",
-        color=0xFF6B35,
-    )
-    embed.add_field(name="🔍 Search",    value="`k!anime <q>`\n`k!manga <q>`",          inline=True)
-    embed.add_field(name="🎭 Recs",      value="`k!recommend <genre>`\n`k!top`",         inline=True)
-    embed.add_field(name="📅 Schedule",  value="`k!schedule`\n`k!season`",               inline=True)
-    embed.add_field(name="🔥 Discover",  value="`k!trending`\n`k!upcoming`",             inline=True)
-    embed.add_field(name="👤 Info",      value="`k!character <n>`\n`k!voice <anime>`",   inline=True)
-    embed.add_field(name="📰 News",      value="`k!news`\n`k!new` — Crunchyroll",        inline=True)
-    embed.add_field(name="📖 Manga",     value="`k!chapters`\n`k!chapters <manga>`",     inline=True)
-    embed.add_field(name="🎬 Trailer",   value="`k!trailer <anime>`",                    inline=True)
-    embed.add_field(name="📋 Watchlist", value="`k!watchlist`\n`k!watchlist add/remove <n>`", inline=True)
-    embed.add_field(name="💬 Chat",      value="`k!ask <anything>`\n`k!clear`",          inline=True)
-    embed.set_footer(text="KamiAI — God of Anime & Manga ⛩️")
+async def help_cmd(ctx):
+    p = get_prefix(ctx.guild.id) if ctx.guild else "k!"
+    embed = discord.Embed(title="⛩️ KamiAI Commands", description=f"Prefix: `{p}`", color=0xFF6B35)
+    embed.add_field(name="🔍 Anime",    value=f"`{p}anime` `{p}manga` `{p}character` `{p}trending` `{p}season` `{p}schedule` `{p}top` `{p}upcoming` `{p}trailer` `{p}voice` `{p}news` `{p}chapters` `{p}new`", inline=False)
+    embed.add_field(name="📋 Watchlist",value=f"`{p}watchlist` `{p}watchlist add/remove/clear`", inline=False)
+    embed.add_field(name="⭐ Levels",   value=f"`{p}rank` `{p}leaderboard`", inline=False)
+    embed.add_field(name="🎮 Games",    value=f"`{p}trivia` `{p}quiz` `{p}reveal` `{p}hangman` `{p}hangstop` `{p}poll`", inline=False)
+    embed.add_field(name="🎟️ Tickets",  value=f"`{p}ticket new/close/panel` `{p}close`", inline=False)
+    embed.add_field(name="🛡️ Mod",      value=f"`{p}ban` `{p}kick` `{p}mute` `{p}unmute` `{p}warn` `{p}warns` `{p}purge` `{p}lock` `{p}unlock` `{p}slowmode`", inline=False)
+    embed.add_field(name="🔧 Utils",    value=f"`{p}serverinfo` `{p}userinfo` `{p}avatar` `{p}ping` `{p}embed` `{p}setprefix` `{p}setupstats`", inline=False)
+    embed.add_field(name="🎭 Roles",    value=f"`{p}rr create` `{p}rradd`", inline=False)
+    embed.set_footer(text="Configure modules at your dashboard ⛩️")
     await ctx.send(embed=embed)
-
-
-@bot.command(name="stats")
-async def stats_command(ctx):
-    embed = discord.Embed(title="⛩️ KamiAI Stats", color=0xFFD700)
-    embed.add_field(name="🤖 AI",        value="LLaMA 3.3 70B (Groq)",  inline=True)
-    embed.add_field(name="📡 Anime DB",  value="AniList API (live)",     inline=True)
-    embed.add_field(name="📺 Manga DB",  value="Jikan + MangaDex",       inline=True)
-    embed.add_field(name="🌍 Languages", value="EN/HI/BN/JP ✅",         inline=True)
-    embed.add_field(name="📅 Schedule",  value="AniList API ✅",          inline=True)
-    embed.add_field(name="🎬 Trailers",  value="YouTube Search ✅",       inline=True)
-    embed.set_footer(text="KamiAI — God of Anime & Manga Knowledge ⛩️")
-    await ctx.send(embed=embed)
-
 
 @bot.command(name="anime")
-async def anime_command(ctx, *, question: str):
-    allowed, _ = await check_server(ctx, "anime")
-    if not allowed:
-        return
+async def anime_cmd(ctx, *, q: str):
     async with ctx.typing():
-        lang, english_q, _ = detect_and_translate(question)
-        context = await build_context(english_q, "anime")
-        user_id = str(ctx.author.id)
-        if user_id not in chat_histories:
-            chat_histories[user_id] = []
-        profile = get_or_create_profile(user_id, ctx.author.display_name)
-        answer  = ask_groq(question, context, chat_histories[user_id], lang, ctx.author.display_name)
-        chat_histories[user_id] += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
-        await ctx.reply(answer)
-
+        _, eng, _ = detect_and_translate(q)
+        ctx_data = await build_context(eng, "anime")
+        ans = ask_groq(q, ctx_data, chat_histories.get(str(ctx.author.id),[]))
+        await ctx.reply(ans[:2000])
 
 @bot.command(name="manga")
-async def manga_command(ctx, *, question: str):
-    allowed, _ = await check_server(ctx, "manga")
-    if not allowed:
-        return
+async def manga_cmd(ctx, *, q: str):
     async with ctx.typing():
-        lang, english_q, _ = detect_and_translate(question)
-        context = await build_context(english_q, "manga")
-        user_id = str(ctx.author.id)
-        if user_id not in chat_histories:
-            chat_histories[user_id] = []
-        profile = get_or_create_profile(user_id, ctx.author.display_name)
-        answer  = ask_groq(f"manga: {question}", context, chat_histories[user_id], lang, ctx.author.display_name)
-        chat_histories[user_id] += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
-        await ctx.reply(answer)
-
-
-@bot.command(name="recommend")
-async def recommend_command(ctx, *, genre: str = "action"):
-    allowed, _ = await check_server(ctx, "recommend")
-    if not allowed:
-        return
-    async with ctx.typing():
-        detected = detect_genre(genre)
-        if detected:
-            anime_list = await get_genre_anime(detected, 10)
-            context = [
-                f"Title: {(a.get('title',{}).get('english') or a.get('title',{}).get('romaji','?'))}\n"
-                f"Score: {round(a['averageScore']/10,1) if a.get('averageScore') else 'N/A'}/10\n"
-                f"Genres: {', '.join(a.get('genres',[])[:3])}"
-                for a in anime_list
-            ]
-            answer = ask_groq(f"recommend {genre} anime", context, [])
-        else:
-            answer = "Gomen! 😅 Try: action, romance, fantasy, comedy, horror, sci-fi, drama, sports, thriller, mecha!"
-        await ctx.reply(answer)
-
-
-@bot.command(name="top")
-async def top_command(ctx):
-    allowed, _ = await check_server(ctx, "top")
-    if not allowed:
-        return
-    async with ctx.typing():
-        anime_list = await get_top_anime(10)
-        embed = discord.Embed(title="🏆 Top 10 Highest Rated Anime", color=0xFFD700)
-        colors = ["🔴", "🟠", "🟡", "🟢", "🔵", "🟣", "⚫", "🟤", "⚪", "🔶"]
-        for i, a in enumerate(anime_list, 1):
-            title  = a.get("title", {}).get("english") or a.get("title", {}).get("romaji", "?")
-            score  = round(a["averageScore"] / 10, 1) if a.get("averageScore") else "N/A"
-            genres = ", ".join(a.get("genres", [])[:2])
-            eps    = a.get("episodes", "?")
-            embed.add_field(
-                name=f"{colors[i-1]} #{i} {title[:40]}",
-                value=f"⭐ {score} | 📺 {eps} eps | {genres}",
-                inline=False,
-            )
-        embed.set_footer(text="KamiAI — Powered by AniList ⛩️")
-        await ctx.send(embed=embed)
-
-
-@bot.command(name="schedule")
-async def schedule_command(ctx):
-    allowed, _ = await check_server(ctx, "schedule")
-    if not allowed:
-        return
-    async with ctx.typing():
-        day, schedule = await get_todays_schedule()
-        if not schedule:
-            await ctx.reply("😅 Schedule unavailable right now. Try again soon! ⛩️")
-            return
-        embed = discord.Embed(
-            title=f"📅 Anime Airing This {day}",
-            description=f"**{len(schedule)} anime** airing today! ⛩️",
-            color=0x00F5FF,
-        )
-        if schedule and schedule[0].get("image"):
-            embed.set_thumbnail(url=schedule[0]["image"])
-        for a in schedule[:10]:
-            rating_str = f"⭐ {a['rating']}" if a["rating"] != "N/A" else ""
-            embed.add_field(
-                name=f"🕐 {a['airing_time']} — {a['title'][:35]}",
-                value=f"📺 Ep {a['episode']} | {rating_str} | [AniList]({a['url']})",
-                inline=False,
-            )
-        embed.set_footer(text="KamiAI — Powered by AniList ⛩️")
-        await ctx.send(embed=embed)
-
-
-@bot.command(name="trending")
-async def trending_command(ctx):
-    allowed, _ = await check_server(ctx, "trending")
-    if not allowed:
-        return
-    async with ctx.typing():
-        anime_list = await get_trending_anime(10)
-        if not anime_list:
-            await ctx.reply("😅 Couldn't fetch trending anime right now! Try again soon ⛩️")
-            return
-        embed = discord.Embed(
-            title="🔥 Trending Anime Right Now",
-            description="What the world is watching! ⛩️",
-            color=0xFF2D55,
-        )
-        if anime_list[0].get("coverImage", {}).get("medium"):
-            embed.set_thumbnail(url=anime_list[0]["coverImage"]["medium"])
-        for i, a in enumerate(anime_list[:8], 1):
-            title  = a.get("title", {}).get("english") or a.get("title", {}).get("romaji", "?")
-            score  = f"⭐ {round(a['averageScore']/10,1)}" if a.get("averageScore") else ""
-            genres = ", ".join(a.get("genres", [])[:2])
-            embed.add_field(
-                name=f"{'🥇🥈🥉'[i-1] if i<=3 else f'#{i}'} {title[:35]}",
-                value=f"{score} | {genres}",
-                inline=False,
-            )
-        embed.set_footer(text="KamiAI — Powered by AniList ⛩️")
-        await ctx.send(embed=embed)
-
-
-@bot.command(name="season")
-async def season_command(ctx):
-    allowed, _ = await check_server(ctx, "season")
-    if not allowed:
-        return
-    async with ctx.typing():
-        season, year, anime_list = await get_current_season()
-        if not anime_list:
-            await ctx.reply("😅 Couldn't fetch season anime right now! ⛩️")
-            return
-        s_emoji = {"WINTER": "❄️", "SPRING": "🌸", "SUMMER": "☀️", "FALL": "🍂"}.get(season, "📅")
-        embed = discord.Embed(
-            title=f"{s_emoji} {season.title()} {year} Anime",
-            description=f"**{len(anime_list)} anime** this season! ⛩️",
-            color=0x00F5FF,
-        )
-        if anime_list[0].get("coverImage", {}).get("medium"):
-            embed.set_thumbnail(url=anime_list[0]["coverImage"]["medium"])
-        for a in anime_list[:10]:
-            title  = a.get("title", {}).get("english") or a.get("title", {}).get("romaji", "?")
-            score  = f"⭐ {round(a['averageScore']/10,1)}" if a.get("averageScore") else "⭐ N/A"
-            eps    = a.get("episodes", "?")
-            genres = ", ".join(a.get("genres", [])[:2])
-            embed.add_field(name=f"🎌 {title[:35]}", value=f"{score} | {eps} eps | {genres}", inline=False)
-        embed.set_footer(text="KamiAI — Powered by AniList ⛩️")
-        await ctx.send(embed=embed)
-
+        _, eng, _ = detect_and_translate(q)
+        ctx_data = await build_context(eng, "manga")
+        ans = ask_groq(f"manga: {q}", ctx_data, [])
+        await ctx.reply(ans[:2000])
 
 @bot.command(name="character")
-async def character_command(ctx, *, name: str):
-    allowed, _ = await check_server(ctx, "character")
-    if not allowed:
-        return
+async def char_cmd(ctx, *, name: str):
     async with ctx.typing():
         char = await get_character_info(name)
         if not char:
-            await ctx.reply(f"😅 Couldn't find **{name}**! Check the spelling? ⛩️")
+            await ctx.reply(f"😅 Couldn't find **{name}**!")
             return
-        full   = char.get("name", {}).get("full", name)
-        native = char.get("name", {}).get("native", "")
-        desc   = (char.get("description", "No description.") or "").replace("\n", " ")[:300]
-        embed  = discord.Embed(
-            title=f"👤 {full}",
-            description=(f"*{native}*\n\n{desc}" if native else desc) + "...",
-            color=0xFFD700,
-            url=char.get("siteUrl", ""),
-        )
-        if char.get("image", {}).get("medium"):
-            embed.set_thumbnail(url=char["image"]["medium"])
-        if char.get("gender"):
-            embed.add_field(name="Gender", value=char["gender"], inline=True)
-        if char.get("age"):
-            embed.add_field(name="Age", value=char["age"], inline=True)
-        dob = char.get("dateOfBirth", {})
-        if dob.get("month") and dob.get("day"):
-            months = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-            embed.add_field(name="Birthday", value=f"{months[dob['month']]} {dob['day']}", inline=True)
-        nodes = char.get("media", {}).get("nodes", [])
+        full = char.get("name",{}).get("full", name)
+        desc = (char.get("description","") or "")[:300]
+        embed = discord.Embed(title=f"👤 {full}", description=desc+"...", color=0xFFD700, url=char.get("siteUrl",""))
+        if char.get("image",{}).get("medium"): embed.set_thumbnail(url=char["image"]["medium"])
+        nodes = char.get("media",{}).get("nodes",[])
         if nodes:
-            appeared = ", ".join(
-                [(m.get("title", {}).get("english") or m.get("title", {}).get("romaji", "?"))[:25] for m in nodes[:3]]
-            )
-            embed.add_field(name="📺 Appears In", value=appeared, inline=False)
-        embed.set_footer(text="KamiAI — Powered by AniList ⛩️")
+            appears = ", ".join([(m.get("title",{}).get("english") or m.get("title",{}).get("romaji","?"))[:25] for m in nodes[:3]])
+            embed.add_field(name="Appears In", value=appears)
         await ctx.send(embed=embed)
 
-
-@bot.command(name="upcoming")
-async def upcoming_command(ctx):
-    allowed, _ = await check_server(ctx, "upcoming")
-    if not allowed:
-        return
+@bot.command(name="trending")
+async def trending_cmd(ctx):
     async with ctx.typing():
-        anime_list = await get_upcoming_anime(8)
-        if not anime_list:
-            await ctx.reply("😅 Couldn't fetch upcoming anime right now! ⛩️")
-            return
-        embed = discord.Embed(
-            title="🔮 Upcoming Anime",
-            description="Most anticipated anime coming soon! ⛩️",
-            color=0x9B59B6,
-        )
-        for a in anime_list[:8]:
-            title  = a.get("title", {}).get("english") or a.get("title", {}).get("romaji", "?")
-            genres = ", ".join(a.get("genres", [])[:2])
-            sd     = a.get("startDate", {})
-            date_str = str(sd.get("year", "TBA")) if sd else "TBA"
-            embed.add_field(name=f"🎌 {title[:35]}", value=f"📅 {date_str} | {genres}", inline=False)
-        embed.set_footer(text="KamiAI — Powered by AniList ⛩️")
+        lst = await get_trending_anime(8)
+        embed = discord.Embed(title="🔥 Trending Anime", color=0xFF2D55)
+        for i,a in enumerate(lst,1):
+            t = a.get("title",{}).get("english") or a.get("title",{}).get("romaji","?")
+            s = f"⭐{round(a['averageScore']/10,1)}" if a.get("averageScore") else ""
+            embed.add_field(name=f"{'🥇🥈🥉'[i-1] if i<=3 else f'#{i}'} {t[:35]}", value=s or "—", inline=False)
         await ctx.send(embed=embed)
 
-
-@bot.command(name="news")
-async def news_command(ctx):
-    allowed, _ = await check_server(ctx, "news")
-    if not allowed:
-        return
+@bot.command(name="season")
+async def season_cmd(ctx):
     async with ctx.typing():
-        news = await get_anime_news(6)
-        if not news:
-            await ctx.reply("😅 Couldn't fetch anime news right now! ⛩️")
-            return
-        embed = discord.Embed(title="📰 Latest Anime News", color=0xFF6B35)
-        for item in news[:5]:
-            title   = item.get("title", "")[:60]
-            excerpt = item.get("excerpt", "No preview.")[:120]
-            url     = item.get("url", "")
-            embed.add_field(name=f"📌 {title}", value=f"{excerpt}...\n[Read More]({url})", inline=False)
-        embed.set_footer(text="KamiAI — Powered by MyAnimeList ⛩️")
+        season, year, lst = await get_current_season()
+        s_emoji = {"WINTER":"❄️","SPRING":"🌸","SUMMER":"☀️","FALL":"🍂"}.get(season,"📅")
+        embed = discord.Embed(title=f"{s_emoji} {season.title()} {year}", color=0x00F5FF)
+        for a in lst[:10]:
+            t = a.get("title",{}).get("english") or a.get("title",{}).get("romaji","?")
+            s = f"⭐{round(a['averageScore']/10,1)}" if a.get("averageScore") else "N/A"
+            embed.add_field(name=t[:35], value=s, inline=True)
         await ctx.send(embed=embed)
 
-
-@bot.command(name="voice")
-async def voice_command(ctx, *, anime: str):
-    allowed, _ = await check_server(ctx, "voice")
-    if not allowed:
-        return
+@bot.command(name="schedule")
+async def schedule_cmd(ctx):
     async with ctx.typing():
-        anime_title, cast = await get_voice_cast(anime)
-        if not cast:
-            await ctx.reply(f"😅 Couldn't find voice cast for **{anime}**! ⛩️")
-            return
-        embed = discord.Embed(title=f"🎤 Voice Cast — {anime_title[:40]}", color=0x9B59B6)
-        for c in cast[:6]:
-            embed.add_field(name=f"👤 {c['character']}", value=f"🎙️ {c['voice_actor']}", inline=True)
-        embed.set_footer(text="KamiAI — Powered by MyAnimeList ⛩️")
+        day, sched = await get_todays_schedule()
+        if not sched:
+            await ctx.reply("😅 Schedule unavailable!"); return
+        embed = discord.Embed(title=f"📅 Today ({day})", color=0x00F5FF)
+        for a in sched[:10]:
+            embed.add_field(name=f"🕐 {a['airing_time']} — {a['title'][:30]}", value=f"Ep {a['episode']}", inline=False)
         await ctx.send(embed=embed)
-
-
-@bot.command(name="chapters")
-async def chapters_command(ctx, *, manga: str = None):
-    allowed, _ = await check_server(ctx, "chapters")
-    if not allowed:
-        return
-    async with ctx.typing():
-        # For a specific manga title we do a targeted MangaDex search
-        if manga:
-            chapters  = await _search_manga_chapters(manga, 5)
-            title_str = f"Latest Chapters — {manga.title()}"
-        else:
-            chapters  = await get_latest_chapters(8)
-            title_str = "Latest Manga Chapters"
-        if not chapters:
-            await ctx.reply("😅 Couldn't fetch manga chapters right now! ⛩️")
-            return
-        embed = discord.Embed(title=f"📖 {title_str}", color=0x2ECC71)
-        for ch in chapters[:7]:
-            ch_title = f" — {ch['title']}" if ch.get("title") else ""
-            embed.add_field(
-                name=f"📚 {ch['manga'][:30]}",
-                value=f"Chapter {ch['chapter']}{ch_title[:30]}\n[Read on MangaDex]({ch['url']})",
-                inline=False,
-            )
-        embed.set_footer(text="KamiAI — Powered by MangaDex ⛩️")
-        await ctx.send(embed=embed)
-
-
-async def _search_manga_chapters(manga_name: str, limit: int = 5) -> list:
-    """Search MangaDex for chapters of a specific manga title."""
-    try:
-        async with httpx.AsyncClient(timeout=10) as c:
-            r = await c.get(
-                "https://api.mangadex.org/manga",
-                params={"title": manga_name, "limit": 1, "contentRating[]": ["safe", "suggestive"]},
-            )
-            if r.status_code != 200:
-                return []
-            results = r.json().get("data", [])
-            if not results:
-                return []
-            manga_id    = results[0]["id"]
-            attrs       = results[0].get("attributes", {})
-            manga_title = attrs.get("title", {}).get("en") or (
-                list(attrs.get("title", {}).values())[0] if attrs.get("title") else manga_name
-            )
-            r2 = await c.get(
-                "https://api.mangadex.org/chapter",
-                params={"manga": manga_id, "limit": limit, "order[chapter]": "desc", "translatedLanguage[]": "en"},
-            )
-            if r2.status_code != 200:
-                return []
-            return [
-                {
-                    "manga":   manga_title,
-                    "chapter": ch.get("attributes", {}).get("chapter", "?"),
-                    "title":   ch.get("attributes", {}).get("title", ""),
-                    "url":     f"https://mangadex.org/chapter/{ch['id']}",
-                }
-                for ch in r2.json().get("data", [])
-            ]
-    except Exception as e:
-        print(f"MangaDex search error: {e}")
-    return []
-
-
-@bot.command(name="new")
-async def new_command(ctx):
-    allowed, _ = await check_server(ctx, "new")
-    if not allowed:
-        return
-    async with ctx.typing():
-        episodes = await get_crunchyroll_episodes(8)
-        if not episodes:
-            await ctx.reply("😅 Couldn't fetch new episodes! Check [Crunchyroll](https://crunchyroll.com) ⛩️")
-            return
-        embed = discord.Embed(
-            title="🎬 New on Crunchyroll",
-            description="Latest episodes just dropped! ⛩️",
-            color=0xF47521,
-        )
-        for ep in episodes[:7]:
-            embed.add_field(
-                name=f"▶️ {ep['title'][:50]}",
-                value=f"[Watch Now]({ep['url']}) · {ep['date']}",
-                inline=False,
-            )
-        embed.set_footer(text="KamiAI — Powered by Crunchyroll RSS ⛩️")
-        await ctx.send(embed=embed)
-
 
 @bot.command(name="trailer")
-async def trailer_command(ctx, *, anime: str):
-    allowed, _ = await check_server(ctx, "trailer")
-    if not allowed:
-        return
+async def trailer_cmd(ctx, *, anime: str):
     async with ctx.typing():
-        trailer = await get_youtube_trailer(anime)
-        embed   = discord.Embed(
-            title=f"🎬 {anime.title()} — Trailer",
-            description=f"[▶️ Watch on YouTube]({trailer['url']})",
-            color=0xFF0000,
-        )
-        embed.set_footer(text="KamiAI — YouTube Search ⛩️")
+        t = await get_youtube_trailer(anime)
+        await ctx.reply(f"🎬 **{anime.title()}** — {t['url']}")
+
+@bot.command(name="voice")
+async def voice_cmd(ctx, *, anime: str):
+    async with ctx.typing():
+        title, cast = await get_voice_cast(anime)
+        if not cast:
+            await ctx.reply(f"😅 No cast found for {anime}!"); return
+        embed = discord.Embed(title=f"🎤 {title[:40]}", color=0x9B59B6)
+        for c in cast[:6]:
+            embed.add_field(name=f"👤 {c['character']}", value=f"🎙️ {c['voice_actor']}", inline=True)
         await ctx.send(embed=embed)
 
+@bot.command(name="news")
+async def news_cmd(ctx):
+    async with ctx.typing():
+        news = await get_anime_news(5)
+        if not news:
+            await ctx.reply("😅 No news right now!"); return
+        embed = discord.Embed(title="📰 Anime News", color=0xFF6B35)
+        for n in news[:4]:
+            embed.add_field(name=n.get("title","")[:60], value=f"[Read]({n.get('url','')})", inline=False)
+        await ctx.send(embed=embed)
+
+@bot.command(name="chapters")
+async def chapters_cmd(ctx):
+    async with ctx.typing():
+        chs = await get_latest_chapters(6)
+        if not chs:
+            await ctx.reply("😅 No chapters right now!"); return
+        embed = discord.Embed(title="📖 Latest Chapters", color=0x2ECC71)
+        for ch in chs[:5]:
+            embed.add_field(name=f"📚 {ch['manga'][:30]}", value=f"Ch.{ch['chapter']} → [Read]({ch['url']})", inline=False)
+        await ctx.send(embed=embed)
+
+@bot.command(name="new")
+async def new_cmd(ctx):
+    async with ctx.typing():
+        eps = await get_crunchyroll_episodes(6)
+        if not eps:
+            await ctx.reply("😅 Nothing new right now!"); return
+        embed = discord.Embed(title="🎬 New on Crunchyroll", color=0xF47521)
+        for ep in eps[:5]:
+            embed.add_field(name=f"▶️ {ep['title'][:50]}", value=f"[Watch]({ep['url']})", inline=False)
+        await ctx.send(embed=embed)
+
+@bot.command(name="upcoming")
+async def upcoming_cmd(ctx):
+    async with ctx.typing():
+        lst = await get_upcoming_anime(8)
+        embed = discord.Embed(title="🔮 Upcoming Anime", color=0x9B59B6)
+        for a in lst[:8]:
+            t = a.get("title",{}).get("english") or a.get("title",{}).get("romaji","?")
+            sd = a.get("startDate",{})
+            date_str = str(sd.get("year","TBA")) if sd else "TBA"
+            embed.add_field(name=t[:35], value=f"📅 {date_str}", inline=True)
+        await ctx.send(embed=embed)
+
+@bot.command(name="recommend")
+async def recommend_cmd(ctx, *, genre: str = "action"):
+    async with ctx.typing():
+        from core.ai import detect_genre
+        g = detect_genre(genre)
+        if g:
+            lst = await get_genre_anime(g, 8)
+            ctx_data = [f"Title: {(a.get('title',{}).get('english') or a.get('title',{}).get('romaji','?'))}\nScore: {round(a['averageScore']/10,1) if a.get('averageScore') else 'N/A'}/10" for a in lst]
+            ans = ask_groq(f"recommend {genre} anime", ctx_data, [])
+        else:
+            ans = "Gomen! Try: action, romance, fantasy, comedy, horror, sci-fi, sports, thriller, mecha!"
+        await ctx.reply(ans[:2000])
 
 @bot.command(name="watchlist")
-async def watchlist_command(ctx, action: str = "show", *, anime: str = None):
-    allowed, _ = await check_server(ctx, "watchlist")
-    if not allowed:
-        return
-    user_id  = str(ctx.author.id)
-    username = ctx.author.display_name
-
-    if action in ["show", "list", "view"]:
-        wl = get_user_watchlist(user_id)
-        if not wl:
-            await ctx.reply(f"📋 Your watchlist is empty, {username}! Add with `k!watchlist add <anime>` ⛩️")
+async def watchlist_cmd(ctx, action: str = "show", *, anime: str = None):
+    from interfaces.web_app import WATCHLIST_FILE as WF
+    wl_file = os.path.join(DATA_DIR, "watchlists.json")
+    uid = str(ctx.author.id)
+    wl = load_json(wl_file, {})
+    if action in ["show","list"]:
+        user_wl = wl.get(uid, [])
+        if not user_wl:
+            await ctx.reply("📋 Your watchlist is empty! Add with `k!watchlist add Naruto`")
             return
-        embed = discord.Embed(
-            title=f"📋 {username}'s Watchlist",
-            description=f"{len(wl)}/50 anime",
-            color=0x00F5FF,
-        )
-        for i, a in enumerate(wl, 1):
+        embed = discord.Embed(title=f"📋 {ctx.author.display_name}'s Watchlist", color=0x00F5FF)
+        for i, a in enumerate(user_wl, 1):
             embed.add_field(name=f"{i}. {a['title']}", value=f"Added {a['added']}", inline=True)
-        embed.set_footer(text="KamiAI ⛩️")
         await ctx.send(embed=embed)
-
-    elif action in ["add", "+"]:
+    elif action in ["add","+"]:
         if not anime:
-            await ctx.reply("⚠️ e.g. `k!watchlist add Naruto` ⛩️")
-            return
-        success, reason = add_to_watchlist(user_id, anime)
-        if success:
-            await ctx.reply(f"✅ Added **{anime}** to your watchlist! ⛩️")
-        elif reason == "already_exists":
-            await ctx.reply(f"⚠️ **{anime}** is already in your watchlist!")
-        elif reason == "limit_reached":
-            await ctx.reply("⚠️ Watchlist full! (50 max)")
-
-    elif action in ["remove", "rm", "-"]:
+            await ctx.reply("⚠️ `k!watchlist add <anime>`"); return
+        if uid not in wl: wl[uid] = []
+        if len(wl[uid]) >= 50:
+            await ctx.reply("⚠️ Watchlist full (50 max)!"); return
+        wl[uid].append({"title": anime, "added": datetime.datetime.now().strftime("%Y-%m-%d")})
+        save_json(wl_file, wl)
+        await ctx.reply(f"✅ Added **{anime}**!")
+    elif action in ["remove","rm","-"]:
         if not anime:
-            await ctx.reply("⚠️ e.g. `k!watchlist remove Naruto` ⛩️")
-            return
-        if remove_from_watchlist(user_id, anime):
-            await ctx.reply(f"🗑️ Removed **{anime}** from your watchlist! ⛩️")
+            await ctx.reply("⚠️ `k!watchlist remove <anime>`"); return
+        before = len(wl.get(uid,[]))
+        wl[uid] = [a for a in wl.get(uid,[]) if a["title"].lower() != anime.lower()]
+        save_json(wl_file, wl)
+        if len(wl.get(uid,[])) < before:
+            await ctx.reply(f"🗑️ Removed **{anime}**!")
         else:
             await ctx.reply(f"⚠️ **{anime}** wasn't in your watchlist!")
-
-    elif action in ["clear", "reset"]:
-        clear_watchlist(user_id)
-        await ctx.reply("🧹 Watchlist cleared! Fresh start ⛩️")
-
-    else:
-        await ctx.reply(
-            "⚠️ Usage: `k!watchlist` · `k!watchlist add <anime>` · "
-            "`k!watchlist remove <anime>` · `k!watchlist clear`"
-        )
-
-
-@bot.command(name="ask")
-async def ask_command(ctx, *, question: str):
-    allowed, _ = await check_server(ctx, "ask")
-    if not allowed:
-        return
-    async with ctx.typing():
-        user_id = str(ctx.author.id)
-        if user_id not in chat_histories:
-            chat_histories[user_id] = []
-        profile = get_or_create_profile(user_id, ctx.author.display_name)
-        lang, _, _ = detect_and_translate(question)
-        answer  = casual_response(question, chat_histories[user_id], lang, ctx.author.display_name)
-        chat_histories[user_id] += [{"role": "user", "content": question}, {"role": "assistant", "content": answer}]
-        await ctx.reply(answer)
-
+    elif action == "clear":
+        wl[uid] = []
+        save_json(wl_file, wl)
+        await ctx.reply("🧹 Cleared!")
 
 @bot.command(name="clear")
-async def clear_command(ctx):
-    chat_histories[str(ctx.author.id)] = []
-    await ctx.reply("🧹 Chat history cleared! Fresh start, nakama! ⛩️")
+async def clear_history_cmd(ctx):
+    uid = str(ctx.author.id)
+    chat_histories[uid] = []
+    await ctx.reply("🧹 Chat history cleared! ⛩️")
 
+@bot.command(name="stats")
+async def stats_cmd(ctx):
+    embed = discord.Embed(title="⛩️ KamiAI Stats", color=0xFFD700)
+    embed.add_field(name="🤖 AI",        value="LLaMA 3.3 70B",     inline=True)
+    embed.add_field(name="📡 Anime",     value="AniList (live)",     inline=True)
+    embed.add_field(name="📖 Manga",     value="Jikan + MangaDex",   inline=True)
+    embed.add_field(name="🌍 Languages", value="EN/HI/BN/JP",        inline=True)
+    embed.add_field(name="🌐 Servers",   value=str(len(bot.guilds)), inline=True)
+    embed.add_field(name="👥 Users",     value=str(sum(g.member_count for g in bot.guilds)), inline=True)
+    await ctx.send(embed=embed)
 
+# ═══════════════════════════════════════════════════════════════════════════
+# BACKGROUND TASKS
+# ═══════════════════════════════════════════════════════════════════════════
+
+@tasks.loop(minutes=5)
+async def broadcast_checker():
+    BROADCAST_FILE_PATH = os.path.join(DATA_DIR, "broadcast.json")
+    if not os.path.exists(BROADCAST_FILE_PATH): return
+    b = load_json(BROADCAST_FILE_PATH, {})
+    if not b or b.get("sent", True): return
+    msg = b.get("message","")
+    if not msg: return
+    count = 0
+    for guild in bot.guilds:
+        gid = str(guild.id)
+        if is_server_banned(gid): continue
+        ch_name = get_chat_channel(gid)
+        ch = discord.utils.get(guild.text_channels, name=ch_name) or guild.system_channel
+        if not ch:
+            for c in guild.text_channels:
+                if c.permissions_for(guild.me).send_messages:
+                    ch = c; break
+        if ch:
+            try:
+                embed = discord.Embed(title="📢 KamiAI Announcement", description=msg, color=0xFF6B35)
+                await ch.send(embed=embed)
+                count += 1
+            except: pass
+    b["sent"] = True
+    save_json(BROADCAST_FILE_PATH, b)
+    print(f"📢 Broadcast sent to {count} servers")
+
+@tasks.loop(minutes=10)
+async def stats_updater():
+    """Update server stats voice channels"""
+    for guild in bot.guilds:
+        gid = str(guild.id)
+        scfg = get_module(gid, "serverstats")
+        if not scfg.get("enabled"): continue
+        cat_name = scfg.get("stats_category","📊 Server Stats")
+        cat = discord.utils.get(guild.categories, name=cat_name)
+        if not cat: continue
+        for ch in cat.voice_channels:
+            try:
+                if "Members:" in ch.name:
+                    await ch.edit(name=f"👥 Members: {guild.member_count}")
+                elif "Online:" in ch.name:
+                    online = sum(1 for m in guild.members if m.status != discord.Status.offline)
+                    await ch.edit(name=f"🟢 Online: {online}")
+                elif "Boosts:" in ch.name:
+                    await ch.edit(name=f"🚀 Boosts: {guild.premium_subscription_count}")
+            except: pass
+
+ANIME_TIPS = [
+    "⛩️ Did you know? The longest running anime is *Sazae-san* with 7,000+ episodes!",
+    "⛩️ Attack on Titan was rejected by many publishers before it got serialized!",
+    "⛩️ One Piece creator Eiichiro Oda has been drawing the manga since 1997!",
+    "⛩️ Fullmetal Alchemist: Brotherhood has a 97% approval rating on AniList!",
+    "⛩️ Hayao Miyazaki came out of retirement to make *The Boy and the Heron* (2023)!",
+    "⛩️ Jujutsu Kaisen's art style was heavily influenced by Bleach creator Tite Kubo!",
+    "⛩️ Dragon Ball Z was so popular in France it aired before Japan in some regions!",
+    "⛩️ Hunter x Hunter has been on hiatus more than it has been publishing!",
+]
+
+@tasks.loop(hours=24)
+async def daily_tips():
+    tip = random.choice(ANIME_TIPS)
+    for guild in bot.guilds:
+        gid = str(guild.id)
+        acfg = get_module(gid, "announcements")
+        if not acfg.get("enabled") or not acfg.get("daily_tip"): continue
+        ch_name = acfg.get("tips_channel","")
+        ch = discord.utils.get(guild.text_channels, name=ch_name.lstrip("#")) if ch_name else None
+        if ch:
+            try: await ch.send(tip)
+            except: pass
+
+@tasks.loop(minutes=30)
+async def yt_checker():
+    """Check for new YouTube videos (placeholder — real impl needs yt RSS)"""
+    for guild in bot.guilds:
+        gid = str(guild.id)
+        acfg = get_module(gid, "announcements")
+        if not acfg.get("enabled") or not acfg.get("yt_enabled"): continue
+        yt_id = acfg.get("yt_channel_id","")
+        if not yt_id: continue
+        # Real implementation would use YouTube Data API or RSS feed
+        # Placeholder: just logs that it would check
+        pass
+
+# ── Run ────────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    print("⛩️  Starting KamiAI Discord Bot...")
-    bot.run(DISCORD_TOKEN)
+    if not DISCORD_TOKEN:
+        print("⚠️  DISCORD_TOKEN not set!")
+    else:
+        bot.run(DISCORD_TOKEN)

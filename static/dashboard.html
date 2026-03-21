@@ -1,398 +1,1117 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>⛩️ KamiAI Dashboard</title>
-    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --red:#ff2d55;--orange:#ff6b35;--gold:#ffd700;--cyan:#00f5ff;
-            --green:#39ff14;--blue:#4169e1;--pink:#ff69b4;
-            --dark:#050508;--dark2:#0d0d14;--dark3:#12121f;--dark4:#1a1a2e;
-            --text:#f0f0f0;--muted:#888;--border:rgba(255,255,255,0.07);
-        }
-        * { margin:0; padding:0; box-sizing:border-box; }
-        body { font-family:'Outfit',sans-serif; background:var(--dark); color:var(--text); min-height:100vh; display:flex; }
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>⛩️ KamiAI — Server Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700;900&family=Outfit:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --red:#ff2d55;--orange:#ff6b35;--gold:#ffd700;--cyan:#00f5ff;
+  --green:#39ff14;--blue:#4169e1;--pink:#ff69b4;--purple:#a855f7;
+  --dark:#060609;--dark2:#0e0e17;--dark3:#141420;--dark4:#1c1c2e;
+  --text:#ececf0;--muted:#55556a;--border:rgba(255,255,255,0.06);
+  --card-bg:rgba(255,255,255,0.03);
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Outfit',sans-serif;background:var(--dark);color:var(--text);min-height:100vh;display:flex;overflow:hidden;}
 
-        /* Sidebar */
-        .sidebar {
-            width:240px; background:var(--dark2); border-right:1px solid var(--border);
-            display:flex; flex-direction:column; position:fixed; height:100vh; z-index:100;
-        }
-        .sidebar-logo {
-            padding:24px 20px; border-bottom:1px solid var(--border);
-            display:flex; align-items:center; gap:12px;
-        }
-        .sidebar-logo .icon {
-            width:36px; height:36px; background:linear-gradient(135deg,var(--red),var(--orange));
-            border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:1.2rem;
-        }
-        .sidebar-logo .name { font-family:'Cinzel',serif; font-size:1rem; font-weight:900;
-            background:linear-gradient(135deg,var(--red),var(--orange),var(--gold));
-            -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
-        .sidebar-logo .sub { font-size:0.6rem; color:var(--muted); letter-spacing:1px; }
+/* ── SIDEBAR ── */
+.sidebar{
+  width:220px;background:var(--dark2);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;position:fixed;height:100vh;z-index:100;
+  overflow-y:auto;overflow-x:hidden;flex-shrink:0;
+}
+.sidebar::-webkit-scrollbar{width:2px;}
+.sidebar::-webkit-scrollbar-thumb{background:rgba(255,45,85,0.4);border-radius:2px;}
 
-        .sidebar-nav { flex:1; padding:16px 12px; display:flex; flex-direction:column; gap:4px; }
-        .nav-item {
-            display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:10px;
-            font-size:0.88rem; font-weight:500; cursor:pointer; transition:all 0.2s;
-            color:var(--muted); text-decoration:none;
-        }
-        .nav-item:hover { background:rgba(255,255,255,0.05); color:var(--text); }
-        .nav-item.active { background:rgba(255,45,85,0.12); color:var(--red); border:1px solid rgba(255,45,85,0.2); }
-        .nav-item span { font-size:1rem; }
+.sidebar-brand{padding:20px 16px 14px;border-bottom:1px solid var(--border);}
+.brand-icon{width:36px;height:36px;background:linear-gradient(135deg,var(--red),var(--orange));border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:1.2rem;box-shadow:0 4px 16px rgba(255,45,85,0.35);margin-bottom:10px;}
+.brand-name{font-family:'Cinzel',serif;font-size:1rem;font-weight:900;background:linear-gradient(135deg,var(--red),var(--orange),var(--gold));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.brand-tag{font-size:0.62rem;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin-top:1px;}
 
-        .sidebar-user {
-            padding:16px; border-top:1px solid var(--border);
-            display:flex; align-items:center; gap:10px;
-        }
-        .user-avatar { width:36px; height:36px; border-radius:50%; border:2px solid var(--red); }
-        .user-avatar-placeholder { width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,var(--red),var(--orange)); display:flex; align-items:center; justify-content:center; font-size:0.9rem; }
-        .user-name { font-size:0.85rem; font-weight:600; }
-        .user-tag { font-size:0.7rem; color:var(--muted); }
-        .logout-btn { margin-left:auto; background:none; border:none; color:var(--muted); cursor:pointer; font-size:0.8rem; padding:4px 8px; border-radius:6px; transition:all 0.2s; }
-        .logout-btn:hover { color:var(--red); background:rgba(255,45,85,0.1); }
+/* Server picker */
+.server-picker{padding:12px 14px;border-bottom:1px solid var(--border);}
+.picker-label{font-size:0.62rem;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:7px;}
+.server-select{
+  width:100%;background:var(--dark3);border:1px solid var(--border);
+  border-radius:8px;padding:8px 10px;color:var(--text);font-size:0.82rem;
+  font-family:'Outfit',sans-serif;outline:none;cursor:pointer;
+  transition:border-color 0.2s;
+}
+.server-select:focus{border-color:rgba(255,45,85,0.5);}
+.server-select option{background:var(--dark3);}
 
-        /* Main */
-        .main { margin-left:240px; flex:1; padding:32px; min-height:100vh; }
+/* Nav */
+.nav-group{padding:10px 10px 4px;}
+.nav-group-label{font-size:0.58rem;color:var(--muted);text-transform:uppercase;letter-spacing:2px;padding:0 6px;margin-bottom:5px;}
+.nav-btn{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:8px;
+  font-size:0.82rem;font-weight:500;cursor:pointer;transition:all 0.15s;
+  color:var(--muted);text-decoration:none;border:none;background:none;width:100%;text-align:left;
+}
+.nav-btn:hover{background:rgba(255,255,255,0.04);color:var(--text);}
+.nav-btn.active{background:rgba(255,45,85,0.1);color:var(--red);}
+.nav-btn .ni{font-size:0.95rem;width:18px;text-align:center;}
+.nav-btn .n-badge{margin-left:auto;font-size:0.6rem;background:var(--red);color:#fff;padding:1px 5px;border-radius:10px;}
 
-        .page-header { margin-bottom:32px; }
-        .page-title { font-family:'Cinzel',serif; font-size:1.6rem; font-weight:900;
-            background:linear-gradient(135deg,var(--red),var(--orange),var(--gold));
-            -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
-        .page-sub { color:var(--muted); font-size:0.88rem; margin-top:4px; }
+.sidebar-footer{margin-top:auto;padding:14px;border-top:1px solid var(--border);}
+.user-row{display:flex;align-items:center;gap:9px;}
+.user-ava{width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,45,85,0.4);flex-shrink:0;}
+.user-ava-ph{width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--red),var(--orange));display:flex;align-items:center;justify-content:center;font-size:0.75rem;flex-shrink:0;}
+.user-name{font-size:0.8rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.user-role{font-size:0.62rem;color:var(--muted);}
+.logout-link{margin-left:auto;color:var(--muted);font-size:0.78rem;text-decoration:none;padding:4px 7px;border-radius:6px;transition:color 0.2s;flex-shrink:0;}
+.logout-link:hover{color:var(--red);}
 
-        /* Server selector */
-        .server-selector { margin-bottom:28px; }
-        .selector-label { font-size:0.82rem; font-weight:600; color:var(--muted); text-transform:uppercase; letter-spacing:1px; margin-bottom:10px; }
-        .server-grid { display:flex; flex-wrap:wrap; gap:10px; }
-        .server-card {
-            display:flex; align-items:center; gap:10px; padding:10px 16px;
-            background:var(--dark3); border:1px solid var(--border); border-radius:12px;
-            cursor:pointer; transition:all 0.2s; font-size:0.85rem;
-        }
-        .server-card:hover { border-color:rgba(255,45,85,0.4); background:rgba(255,45,85,0.05); }
-        .server-card.selected { border-color:var(--red); background:rgba(255,45,85,0.1); color:var(--red); }
-        .server-icon { width:32px; height:32px; border-radius:8px; object-fit:cover; }
-        .server-icon-placeholder { width:32px; height:32px; border-radius:8px; background:linear-gradient(135deg,var(--blue),var(--cyan)); display:flex; align-items:center; justify-content:center; font-size:0.8rem; font-weight:700; }
+/* ── MAIN ── */
+.main{margin-left:220px;flex:1;display:flex;height:100vh;overflow:hidden;}
 
-        /* Config sections */
-        .config-grid { display:grid; grid-template-columns:1fr 1fr; gap:20px; }
-        .config-card {
-            background:var(--dark3); border:1px solid var(--border); border-radius:16px; padding:24px;
-        }
-        .config-card-title { font-size:0.88rem; font-weight:700; color:var(--gold); margin-bottom:16px; text-transform:uppercase; letter-spacing:1px; display:flex; align-items:center; gap:8px; }
-        .config-full { grid-column:1/-1; }
+/* Modules grid */
+.modules-view{flex:1;overflow-y:auto;padding:28px;}
+.modules-view::-webkit-scrollbar{width:3px;}
+.modules-view::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:2px;}
 
-        /* Form elements */
-        .form-group { margin-bottom:16px; }
-        .form-label { font-size:0.8rem; color:var(--muted); margin-bottom:6px; display:block; font-weight:500; }
-        .form-input {
-            width:100%; background:var(--dark2); border:1px solid var(--border); border-radius:10px;
-            padding:10px 14px; color:var(--text); font-size:0.88rem; font-family:'Outfit',sans-serif;
-            outline:none; transition:border 0.2s;
-        }
-        .form-input:focus { border-color:var(--red); }
-        .form-select {
-            width:100%; background:var(--dark2); border:1px solid var(--border); border-radius:10px;
-            padding:10px 14px; color:var(--text); font-size:0.88rem; outline:none; cursor:pointer;
-        }
-        .form-select option { background:var(--dark2); }
+.page-header{margin-bottom:24px;}
+.page-server{display:flex;align-items:center;gap:10px;margin-bottom:6px;}
+.server-icon-sm{width:32px;height:32px;border-radius:8px;object-fit:cover;border:1px solid var(--border);}
+.server-icon-ph{width:32px;height:32px;border-radius:8px;background:linear-gradient(135deg,var(--blue),var(--cyan));display:flex;align-items:center;justify-content:center;font-size:0.85rem;font-weight:700;}
+.page-server-name{font-size:1rem;font-weight:700;}
+.page-title{font-family:'Cinzel',serif;font-size:1.4rem;font-weight:900;background:linear-gradient(135deg,var(--text),rgba(255,255,255,0.6));-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
+.page-sub{color:var(--muted);font-size:0.82rem;margin-top:3px;}
 
-        /* Toggle */
-        .toggle-row { display:flex; align-items:center; justify-content:space-between; padding:10px 0; border-bottom:1px solid var(--border); }
-        .toggle-row:last-child { border-bottom:none; }
-        .toggle-label { font-size:0.88rem; }
-        .toggle-sub { font-size:0.75rem; color:var(--muted); }
-        .toggle { position:relative; width:44px; height:24px; }
-        .toggle input { opacity:0; width:0; height:0; }
-        .toggle-slider {
-            position:absolute; inset:0; background:rgba(255,255,255,0.1); border-radius:12px;
-            cursor:pointer; transition:0.3s;
-        }
-        .toggle-slider::before {
-            content:''; position:absolute; width:18px; height:18px; left:3px; top:3px;
-            background:white; border-radius:50%; transition:0.3s;
-        }
-        .toggle input:checked + .toggle-slider { background:var(--green); }
-        .toggle input:checked + .toggle-slider::before { transform:translateX(20px); }
+.rainbow-bar{height:1px;background:linear-gradient(90deg,var(--red),var(--orange),var(--gold),var(--cyan),var(--blue));margin-bottom:24px;opacity:0.4;}
 
-        /* Buttons */
-        .btn {
-            padding:10px 20px; border-radius:10px; border:none; font-size:0.88rem;
-            font-weight:600; cursor:pointer; transition:all 0.2s; font-family:'Outfit',sans-serif;
-        }
-        .btn-primary { background:linear-gradient(135deg,var(--red),var(--orange)); color:white; }
-        .btn-primary:hover { opacity:0.9; transform:translateY(-1px); }
-        .btn-danger { background:rgba(255,45,85,0.15); color:var(--red); border:1px solid rgba(255,45,85,0.3); }
-        .btn-danger:hover { background:rgba(255,45,85,0.25); }
+/* Category sections */
+.cat-label{font-size:0.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:2px;margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+.cat-label::after{content:'';flex:1;height:1px;background:var(--border);}
+.modules-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;margin-bottom:28px;}
 
-        .save-bar {
-            display:flex; align-items:center; justify-content:between; gap:12px;
-            margin-top:24px; padding:16px 20px; background:var(--dark2);
-            border-radius:12px; border:1px solid var(--border);
-        }
-        .save-status { font-size:0.85rem; color:var(--muted); flex:1; }
-        .save-status.success { color:var(--green); }
-        .save-status.error { color:var(--red); }
+/* Module card */
+.mod-card{
+  background:var(--card-bg);border:1px solid var(--border);border-radius:12px;
+  padding:16px;cursor:pointer;transition:all 0.2s;position:relative;overflow:hidden;
+}
+.mod-card::before{
+  content:'';position:absolute;inset:0;border-radius:12px;
+  background:linear-gradient(135deg,transparent,transparent);
+  opacity:0;transition:opacity 0.2s;pointer-events:none;
+}
+.mod-card:hover{border-color:rgba(255,255,255,0.12);background:rgba(255,255,255,0.05);transform:translateY(-1px);}
+.mod-card.enabled{border-color:rgba(255,45,85,0.25);}
+.mod-card.enabled::before{background:linear-gradient(135deg,rgba(255,45,85,0.04),transparent);opacity:1;}
+.mod-card.active-view{border-color:rgba(255,45,85,0.5);background:rgba(255,45,85,0.06);}
 
-        /* No server */
-        .no-server { text-align:center; padding:60px 20px; color:var(--muted); }
-        .no-server .icon { font-size:3rem; margin-bottom:16px; }
-        .no-server h3 { font-size:1.1rem; margin-bottom:8px; color:var(--text); }
+.mod-top{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:10px;}
+.mod-icon-wrap{width:36px;height:36px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:1.1rem;flex-shrink:0;}
+.mod-toggle{position:relative;width:36px;height:20px;flex-shrink:0;}
+.mod-toggle input{opacity:0;width:0;height:0;position:absolute;}
+.toggle-track{
+  position:absolute;inset:0;border-radius:10px;background:rgba(255,255,255,0.1);
+  cursor:pointer;transition:background 0.25s;
+}
+.toggle-thumb{
+  position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;
+  background:#fff;transition:transform 0.25s;box-shadow:0 1px 4px rgba(0,0,0,0.4);
+}
+.mod-toggle input:checked ~ .toggle-track{background:var(--red);}
+.mod-toggle input:checked ~ .toggle-thumb{transform:translateX(16px);}
 
-        /* Mobile */
-        @media (max-width:768px) {
-            .sidebar { width:60px; }
-            .sidebar-logo .name, .sidebar-logo .sub, .nav-item span:last-child, .user-name, .user-tag, .logout-btn { display:none; }
-            .main { margin-left:60px; padding:16px; }
-            .config-grid { grid-template-columns:1fr; }
-        }
+.mod-name{font-size:0.88rem;font-weight:700;margin-bottom:3px;}
+.mod-desc{font-size:0.75rem;color:var(--muted);line-height:1.4;}
+.mod-status{font-size:0.65rem;text-transform:uppercase;letter-spacing:1px;margin-top:8px;font-weight:600;}
+.mod-status.on{color:var(--red);}
+.mod-status.off{color:var(--muted);}
 
-        /* Rainbow line */
-        .rainbow-line { height:2px; background:linear-gradient(90deg,var(--red),var(--orange),var(--gold),var(--cyan),var(--blue)); margin-bottom:24px; border-radius:2px; }
-    </style>
+/* ── CONFIG PANEL ── */
+.config-panel{
+  width:380px;background:var(--dark2);border-left:1px solid var(--border);
+  display:flex;flex-direction:column;height:100vh;overflow:hidden;
+  transition:transform 0.25s;flex-shrink:0;
+}
+.config-panel.hidden{transform:translateX(100%);width:0;border:none;}
+
+.panel-header{padding:20px 20px 16px;border-bottom:1px solid var(--border);flex-shrink:0;}
+.panel-close{float:right;background:none;border:none;color:var(--muted);cursor:pointer;font-size:1.1rem;padding:2px 6px;border-radius:5px;transition:color 0.2s;line-height:1;}
+.panel-close:hover{color:var(--text);}
+.panel-mod-icon{font-size:1.6rem;margin-bottom:8px;}
+.panel-mod-name{font-size:1.1rem;font-weight:800;}
+.panel-mod-desc{font-size:0.78rem;color:var(--muted);margin-top:3px;line-height:1.5;}
+
+.panel-body{flex:1;overflow-y:auto;padding:16px 20px;}
+.panel-body::-webkit-scrollbar{width:2px;}
+.panel-body::-webkit-scrollbar-thumb{background:rgba(255,255,255,0.1);border-radius:2px;}
+
+.panel-footer{padding:14px 20px;border-top:1px solid var(--border);display:flex;gap:8px;flex-shrink:0;}
+.btn-save{flex:1;background:linear-gradient(135deg,var(--red),var(--orange));color:#fff;border:none;padding:10px;border-radius:9px;font-size:0.85rem;font-weight:700;cursor:pointer;font-family:'Outfit',sans-serif;transition:opacity 0.2s;}
+.btn-save:hover{opacity:0.9;}
+.btn-cancel{background:var(--dark3);color:var(--muted);border:1px solid var(--border);padding:10px 14px;border-radius:9px;font-size:0.85rem;cursor:pointer;font-family:'Outfit',sans-serif;transition:all 0.2s;}
+.btn-cancel:hover{color:var(--text);border-color:rgba(255,255,255,0.12);}
+
+/* Form elements */
+.field{margin-bottom:16px;}
+.field-label{font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-bottom:6px;display:flex;align-items:center;justify-content:space-between;}
+.field-hint{font-size:0.7rem;color:var(--muted);margin-top:4px;line-height:1.4;}
+.f-input{width:100%;background:var(--dark3);border:1px solid var(--border);border-radius:8px;padding:9px 11px;color:var(--text);font-size:0.85rem;font-family:'Outfit',sans-serif;outline:none;transition:border-color 0.2s;}
+.f-input:focus{border-color:rgba(255,45,85,0.4);}
+.f-select{width:100%;background:var(--dark3);border:1px solid var(--border);border-radius:8px;padding:9px 11px;color:var(--text);font-size:0.85rem;font-family:'Outfit',sans-serif;outline:none;cursor:pointer;}
+.f-select option{background:var(--dark3);}
+.f-textarea{width:100%;background:var(--dark3);border:1px solid var(--border);border-radius:8px;padding:9px 11px;color:var(--text);font-size:0.85rem;font-family:'Outfit',sans-serif;outline:none;resize:vertical;min-height:80px;line-height:1.5;}
+.f-textarea:focus{border-color:rgba(255,45,85,0.4);}
+
+.f-toggle-row{display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border);}
+.f-toggle-row:last-child{border-bottom:none;}
+.f-toggle-info .f-toggle-name{font-size:0.85rem;font-weight:500;}
+.f-toggle-info .f-toggle-sub{font-size:0.72rem;color:var(--muted);margin-top:1px;}
+.f-toggle{position:relative;width:38px;height:21px;flex-shrink:0;}
+.f-toggle input{opacity:0;width:0;height:0;position:absolute;}
+.ft-track{position:absolute;inset:0;border-radius:11px;background:rgba(255,255,255,0.1);cursor:pointer;transition:background 0.25s;}
+.ft-thumb{position:absolute;top:3px;left:3px;width:15px;height:15px;border-radius:50%;background:#fff;transition:transform 0.25s;box-shadow:0 1px 4px rgba(0,0,0,0.4);}
+.f-toggle input:checked ~ .ft-track{background:var(--red);}
+.f-toggle input:checked ~ .ft-thumb{transform:translateX(17px);}
+
+.f-number{width:100%;background:var(--dark3);border:1px solid var(--border);border-radius:8px;padding:9px 11px;color:var(--text);font-size:0.85rem;font-family:'Outfit',sans-serif;outline:none;}
+.f-number:focus{border-color:rgba(255,45,85,0.4);}
+
+/* Tag input */
+.tag-input-wrap{background:var(--dark3);border:1px solid var(--border);border-radius:8px;padding:6px 8px;display:flex;flex-wrap:wrap;gap:5px;cursor:text;transition:border-color 0.2s;}
+.tag-input-wrap:focus-within{border-color:rgba(255,45,85,0.4);}
+.tag-chip{display:flex;align-items:center;gap:4px;padding:2px 8px 2px 9px;background:rgba(255,45,85,0.12);border:1px solid rgba(255,45,85,0.25);border-radius:20px;font-size:0.75rem;color:var(--red);}
+.tag-chip button{background:none;border:none;cursor:pointer;color:inherit;font-size:0.85rem;line-height:1;padding:0 1px;}
+.tag-input-inner{background:none;border:none;outline:none;color:var(--text);font-size:0.82rem;font-family:'Outfit',sans-serif;min-width:80px;padding:2px 4px;}
+
+.section-divider{height:1px;background:var(--border);margin:14px 0;}
+.section-title-sm{font-size:0.72rem;color:var(--muted);text-transform:uppercase;letter-spacing:1.5px;margin-bottom:10px;}
+
+/* Reward row */
+.reward-row{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+.reward-row .f-number{width:70px;flex-shrink:0;}
+.reward-row .f-input{flex:1;}
+.reward-row .btn-rm{background:none;border:none;color:var(--muted);cursor:pointer;font-size:1rem;padding:4px;border-radius:4px;transition:color 0.2s;flex-shrink:0;}
+.reward-row .btn-rm:hover{color:var(--red);}
+.btn-add-row{background:none;border:1px dashed var(--border);color:var(--muted);border-radius:8px;padding:7px;font-size:0.78rem;cursor:pointer;width:100%;font-family:'Outfit',sans-serif;transition:all 0.2s;margin-top:4px;}
+.btn-add-row:hover{border-color:rgba(255,45,85,0.4);color:var(--red);}
+
+/* Status toast */
+.toast{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(20px);
+  background:var(--dark3);border:1px solid var(--border);border-radius:10px;
+  padding:10px 20px;font-size:0.85rem;display:flex;align-items:center;gap:8px;
+  z-index:999;opacity:0;transition:all 0.3s;pointer-events:none;
+  box-shadow:0 8px 32px rgba(0,0,0,0.5);
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
+.toast.success{border-color:rgba(57,255,20,0.3);color:var(--green);}
+.toast.error{border-color:rgba(255,45,85,0.3);color:var(--red);}
+
+/* Empty / loading */
+.empty-state{text-align:center;padding:60px 20px;color:var(--muted);}
+.empty-icon{font-size:2.5rem;margin-bottom:12px;}
+.empty-title{font-size:1rem;font-weight:600;color:var(--text);margin-bottom:6px;}
+
+/* Stats row at top */
+.stats-strip{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:24px;}
+.stat-chip{background:var(--card-bg);border:1px solid var(--border);border-radius:10px;padding:12px 14px;}
+.stat-chip-val{font-size:1.3rem;font-weight:800;line-height:1;}
+.stat-chip-lbl{font-size:0.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:1px;margin-top:3px;}
+
+/* Module icon colors */
+.ic-mod{background:rgba(255,45,85,0.12);color:var(--red);}
+.ic-shield{background:rgba(57,255,20,0.1);color:var(--green);}
+.ic-welcome{background:rgba(0,245,255,0.1);color:var(--cyan);}
+.ic-xp{background:rgba(255,215,0,0.1);color:var(--gold);}
+.ic-music{background:rgba(168,85,247,0.12);color:var(--purple);}
+.ic-ticket{background:rgba(255,107,53,0.1);color:var(--orange);}
+.ic-reaction{background:rgba(255,105,180,0.1);color:var(--pink);}
+.ic-log{background:rgba(65,105,225,0.12);color:var(--blue);}
+.ic-stats{background:rgba(0,245,255,0.08);color:var(--cyan);}
+.ic-auto{background:rgba(57,255,20,0.08);color:var(--green);}
+.ic-trivia{background:rgba(255,215,0,0.08);color:var(--gold);}
+.ic-annc{background:rgba(255,45,85,0.08);color:var(--red);}
+
+@media(max-width:900px){
+  .sidebar{width:54px;}
+  .brand-name,.brand-tag,.nav-btn span:not(.ni),.n-badge,.server-picker,.picker-label,.user-name,.user-role,.logout-link,.sidebar-footer .user-name{display:none;}
+  .main{margin-left:54px;}
+  .config-panel{position:fixed;right:0;top:0;z-index:200;}
+}
+</style>
 </head>
 <body>
 
-<!-- Sidebar -->
-<div class="sidebar">
-    <div class="sidebar-logo">
-        <div class="icon">⛩️</div>
-        <div>
-            <div class="name">KamiAI</div>
-            <div class="sub">Dashboard</div>
-        </div>
+<!-- ── SIDEBAR ── -->
+<div class="sidebar" id="sidebar">
+  <div class="sidebar-brand">
+    <div class="brand-icon">⛩️</div>
+    <div class="brand-name">KamiAI</div>
+    <div class="brand-tag">Server Dashboard</div>
+  </div>
+
+  <div class="server-picker">
+    <div class="picker-label">Server</div>
+    <select class="server-select" id="server-select" onchange="switchServer(this.value)">
+      <option value="">Loading...</option>
+    </select>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Overview</div>
+    <button class="nav-btn active" onclick="showView('modules')" id="nav-modules">
+      <span class="ni">⚡</span><span>Modules</span>
+    </button>
+    <button class="nav-btn" onclick="showView('overview')" id="nav-overview">
+      <span class="ni">📊</span><span>Stats</span>
+    </button>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Modules</div>
+    <button class="nav-btn" onclick="openModule('automod')">
+      <span class="ni">🛡️</span><span>Auto Mod</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('welcome')">
+      <span class="ni">👋</span><span>Welcome</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('xp')">
+      <span class="ni">⭐</span><span>Levels & XP</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('reaction_roles')">
+      <span class="ni">🎭</span><span>Reaction Roles</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('tickets')">
+      <span class="ni">🎟️</span><span>Tickets</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('logging')">
+      <span class="ni">📋</span><span>Logging</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('announcements')">
+      <span class="ni">📢</span><span>Announcements</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('trivia')">
+      <span class="ni">🎮</span><span>Trivia & Games</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('music')">
+      <span class="ni">🎵</span><span>Music</span>
+    </button>
+    <button class="nav-btn" onclick="openModule('serverstats')">
+      <span class="ni">📈</span><span>Server Stats</span>
+    </button>
+  </div>
+
+  <div class="nav-group">
+    <div class="nav-group-label">Bot</div>
+    <a href="/" class="nav-btn"><span class="ni">💬</span><span>Web Chat</span></a>
+    <a href="/admin" class="nav-btn" id="admin-link" style="display:none"><span class="ni">🔑</span><span>Admin Panel</span></a>
+  </div>
+
+  <div class="sidebar-footer">
+    <div class="user-row">
+      <div class="user-ava-ph" id="user-ava">👤</div>
+      <div>
+        <div class="user-name" id="user-name">Loading...</div>
+        <div class="user-role">Server Admin</div>
+      </div>
+      <a href="/auth/logout" class="logout-link" title="Logout">↩</a>
     </div>
-    <nav class="sidebar-nav">
-        <a href="/" class="nav-item"><span>💬</span><span>AI Chat</span></a>
-        <a href="/dashboard" class="nav-item active"><span>⚙️</span><span>Bot Config</span></a>
-        <a href="/admin" class="nav-item" id="admin-nav" style="display:none"><span>🛡️</span><span>Admin Panel</span></a>
-    </nav>
-    <div class="sidebar-user">
-        <div id="user-avatar-wrap"><div class="user-avatar-placeholder">👤</div></div>
-        <div>
-            <div class="user-name" id="user-name">Loading...</div>
-            <div class="user-tag" id="user-tag">Discord User</div>
-        </div>
-        <a href="/auth/logout" class="logout-btn">↩</a>
-    </div>
+  </div>
 </div>
 
-<!-- Main -->
+<!-- ── MAIN ── -->
 <div class="main">
+  <!-- Modules grid view -->
+  <div class="modules-view" id="view-modules">
+
     <div class="page-header">
-        <div class="page-title">⚙️ Bot Configuration</div>
-        <div class="page-sub">Configure KamiAI for your Discord servers</div>
+      <div class="page-server">
+        <div class="server-icon-ph" id="server-icon-ph">S</div>
+        <div class="page-server-name" id="server-display-name">Select a server</div>
+      </div>
+      <div class="page-title">Configure Modules</div>
+      <div class="page-sub">Toggle and configure each feature independently for this server</div>
     </div>
-    <div class="rainbow-line"></div>
 
-    <!-- Server Selector -->
-    <div class="server-selector">
-        <div class="selector-label">Select Server</div>
-        <div class="server-grid" id="server-grid">
-            <div style="color:var(--muted);font-size:0.85rem">Loading your servers...</div>
+    <div class="rainbow-bar"></div>
+
+    <div class="stats-strip" id="stats-strip" style="display:none">
+      <div class="stat-chip">
+        <div class="stat-chip-val" id="stat-members">—</div>
+        <div class="stat-chip-lbl">Members</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-chip-val" id="stat-modules">0</div>
+        <div class="stat-chip-lbl">Modules On</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-chip-val" id="stat-commands">—</div>
+        <div class="stat-chip-lbl">Cmd Prefix</div>
+      </div>
+      <div class="stat-chip">
+        <div class="stat-chip-val" id="stat-lang">EN</div>
+        <div class="stat-chip-lbl">Language</div>
+      </div>
+    </div>
+
+    <div id="no-server-state" class="empty-state">
+      <div class="empty-icon">🖥️</div>
+      <div class="empty-title">No server selected</div>
+      <div style="font-size:0.82rem;color:var(--muted)">Choose a server from the dropdown above to configure KamiAI</div>
+    </div>
+
+    <div id="modules-content" style="display:none">
+      <!-- Moderation -->
+      <div class="cat-label">🛡️ Moderation</div>
+      <div class="modules-grid">
+        <div class="mod-card" id="card-automod" onclick="openModule('automod')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-shield">🛡️</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-automod" onchange="toggleModule('automod',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Auto Mod</div>
+          <div class="mod-desc">Spam, caps, links, bad words — handled automatically</div>
+          <div class="mod-status off" id="status-automod">Disabled</div>
         </div>
-    </div>
-
-    <!-- Config Panel -->
-    <div id="config-panel" style="display:none">
-        <div class="config-grid">
-
-            <!-- General -->
-            <div class="config-card">
-                <div class="config-card-title">⚙️ General Settings</div>
-                <div class="form-group">
-                    <label class="form-label">Free Chat Channel</label>
-                    <input type="text" class="form-input" id="cfg-channel" placeholder="kami-ai" />
-                </div>
-                <div class="form-group">
-                    <label class="form-label">Bot Language</label>
-                    <select class="form-select" id="cfg-language">
-                        <option value="English">🇬🇧 English</option>
-                        <option value="Hindi">🇮🇳 Hindi (Hinglish)</option>
-                        <option value="Bengali">🇧🇩 Bengali</option>
-                        <option value="Japanese">🇯🇵 Japanese</option>
-                    </select>
-                </div>
-                <div class="toggle-row">
-                    <div>
-                        <div class="toggle-label">🚫 Ban Server</div>
-                        <div class="toggle-sub">Block this server from using KamiAI</div>
-                    </div>
-                    <label class="toggle">
-                        <input type="checkbox" id="cfg-banned">
-                        <span class="toggle-slider"></span>
-                    </label>
-                </div>
-            </div>
-
-            <!-- Commands -->
-            <div class="config-card">
-                <div class="config-card-title">🎮 Enable Commands</div>
-                <div class="toggle-row">
-                    <div class="toggle-label">k!anime</div>
-                    <label class="toggle"><input type="checkbox" id="cmd-anime" checked><span class="toggle-slider"></span></label>
-                </div>
-                <div class="toggle-row">
-                    <div class="toggle-label">k!manga</div>
-                    <label class="toggle"><input type="checkbox" id="cmd-manga" checked><span class="toggle-slider"></span></label>
-                </div>
-                <div class="toggle-row">
-                    <div class="toggle-label">k!recommend</div>
-                    <label class="toggle"><input type="checkbox" id="cmd-recommend" checked><span class="toggle-slider"></span></label>
-                </div>
-                <div class="toggle-row">
-                    <div class="toggle-label">k!top</div>
-                    <label class="toggle"><input type="checkbox" id="cmd-top" checked><span class="toggle-slider"></span></label>
-                </div>
-                <div class="toggle-row">
-                    <div class="toggle-label">k!schedule</div>
-                    <label class="toggle"><input type="checkbox" id="cmd-schedule" checked><span class="toggle-slider"></span></label>
-                </div>
-                <div class="toggle-row">
-                    <div class="toggle-label">k!ask</div>
-                    <label class="toggle"><input type="checkbox" id="cmd-ask" checked><span class="toggle-slider"></span></label>
-                </div>
-            </div>
-
-            <!-- Welcome Message -->
-            <div class="config-card config-full">
-                <div class="config-card-title">👋 Welcome Message</div>
-                <div class="form-group">
-                    <label class="form-label">Message (use {user} for mention)</label>
-                    <input type="text" class="form-input" id="cfg-welcome"
-                        placeholder="⛩️ Welcome {user}! I'm KamiAI — your anime buddy! 🔥" />
-                </div>
-                <div style="font-size:0.78rem;color:var(--muted);margin-top:4px">
-                    Preview: <span id="welcome-preview" style="color:var(--cyan)"></span>
-                </div>
-            </div>
-
+        <div class="mod-card" id="card-logging" onclick="openModule('logging')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-log">📋</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-logging" onchange="toggleModule('logging',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Audit Logging</div>
+          <div class="mod-desc">Log bans, kicks, edits, deletions to a channel</div>
+          <div class="mod-status off" id="status-logging">Disabled</div>
         </div>
+      </div>
 
-        <!-- Save Bar -->
-        <div class="save-bar">
-            <span class="save-status" id="save-status">Configure settings above and save</span>
-            <button class="btn btn-primary" onclick="saveConfig()">💾 Save Changes</button>
+      <!-- Community -->
+      <div class="cat-label">👥 Community</div>
+      <div class="modules-grid">
+        <div class="mod-card" id="card-welcome" onclick="openModule('welcome')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-welcome">👋</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-welcome" onchange="toggleModule('welcome',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Welcome & Leave</div>
+          <div class="mod-desc">Custom messages and embeds when members join or leave</div>
+          <div class="mod-status off" id="status-welcome">Disabled</div>
         </div>
-    </div>
+        <div class="mod-card" id="card-xp" onclick="openModule('xp')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-xp">⭐</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-xp" onchange="toggleModule('xp',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Levels & XP</div>
+          <div class="mod-desc">XP system, leaderboards, and role rewards per level</div>
+          <div class="mod-status off" id="status-xp">Disabled</div>
+        </div>
+        <div class="mod-card" id="card-reaction_roles" onclick="openModule('reaction_roles')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-reaction">🎭</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-reaction_roles" onchange="toggleModule('reaction_roles',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Reaction Roles</div>
+          <div class="mod-desc">Let members self-assign roles by reacting to messages</div>
+          <div class="mod-status off" id="status-reaction_roles">Disabled</div>
+        </div>
+        <div class="mod-card" id="card-tickets" onclick="openModule('tickets')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-ticket">🎟️</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-tickets" onchange="toggleModule('tickets',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Support Tickets</div>
+          <div class="mod-desc">Private ticket channels for member support requests</div>
+          <div class="mod-status off" id="status-tickets">Disabled</div>
+        </div>
+      </div>
 
-    <!-- No server selected -->
-    <div class="no-server" id="no-server">
-        <div class="icon">🖥️</div>
-        <h3>Select a server to configure</h3>
-        <p style="font-size:0.85rem">Choose one of your Discord servers above to manage KamiAI settings</p>
+      <!-- Entertainment -->
+      <div class="cat-label">🎮 Entertainment</div>
+      <div class="modules-grid">
+        <div class="mod-card" id="card-trivia" onclick="openModule('trivia')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-trivia">🎮</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-trivia" onchange="toggleModule('trivia',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Trivia & Games</div>
+          <div class="mod-desc">Anime quiz, word games, and mini-game commands</div>
+          <div class="mod-status off" id="status-trivia">Disabled</div>
+        </div>
+        <div class="mod-card" id="card-music" onclick="openModule('music')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-music">🎵</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-music" onchange="toggleModule('music',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Music Player</div>
+          <div class="mod-desc">Play music from YouTube in voice channels</div>
+          <div class="mod-status off" id="status-music">Disabled</div>
+        </div>
+      </div>
+
+      <!-- Utilities -->
+      <div class="cat-label">🔧 Utilities</div>
+      <div class="modules-grid">
+        <div class="mod-card" id="card-announcements" onclick="openModule('announcements')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-annc">📢</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-announcements" onchange="toggleModule('announcements',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Announcements</div>
+          <div class="mod-desc">Auto-post from YouTube channels or scheduled messages</div>
+          <div class="mod-status off" id="status-announcements">Disabled</div>
+        </div>
+        <div class="mod-card" id="card-serverstats" onclick="openModule('serverstats')">
+          <div class="mod-top">
+            <div class="mod-icon-wrap ic-stats">📈</div>
+            <label class="mod-toggle" onclick="event.stopPropagation()">
+              <input type="checkbox" id="toggle-serverstats" onchange="toggleModule('serverstats',this.checked)">
+              <div class="toggle-track"></div><div class="toggle-thumb"></div>
+            </label>
+          </div>
+          <div class="mod-name">Server Stats</div>
+          <div class="mod-desc">Live voice channels showing member count, boosts, etc.</div>
+          <div class="mod-status off" id="status-serverstats">Disabled</div>
+        </div>
+      </div>
+    </div><!-- /modules-content -->
+  </div><!-- /view-modules -->
+
+  <!-- ── CONFIG PANEL ── -->
+  <div class="config-panel hidden" id="config-panel">
+    <div class="panel-header">
+      <button class="panel-close" onclick="closePanel()">✕</button>
+      <div class="panel-mod-icon" id="panel-icon">⚡</div>
+      <div class="panel-mod-name" id="panel-name">Module</div>
+      <div class="panel-mod-desc" id="panel-desc">Configure this module</div>
     </div>
+    <div class="panel-body" id="panel-body">
+      <!-- Dynamic content injected here -->
+    </div>
+    <div class="panel-footer">
+      <button class="btn-cancel" onclick="closePanel()">Cancel</button>
+      <button class="btn-save" onclick="saveCurrentModule()">Save Changes</button>
+    </div>
+  </div>
 </div>
+
+<!-- Toast -->
+<div class="toast" id="toast"></div>
 
 <script>
+// ── State ──────────────────────────────────────────────────────────────────
 let currentGuildId = null;
-let currentConfig  = null;
+let currentModule  = null;
+let guildConfig    = {};
 
-// Load user info
-async function loadUser() {
-    const r    = await fetch('/auth/me');
-    const user = await r.json();
-    if (!user.logged_in) { window.location = '/auth/login'; return; }
-    document.getElementById('user-name').textContent = user.username;
-    if (user.avatar) {
-        document.getElementById('user-avatar-wrap').innerHTML = `<img class="user-avatar" src="${user.avatar}" />`;
-    }
-    if (user.is_admin) {
-        document.getElementById('admin-nav').style.display = 'flex';
-    }
-}
+// ── Module definitions ─────────────────────────────────────────────────────
+const MODULES = {
+  automod: {
+    icon:'🛡️', name:'Auto Mod', desc:'Automatically moderate your server chat',
+    render: renderAutomod
+  },
+  welcome: {
+    icon:'👋', name:'Welcome & Leave', desc:'Greet new members and farewell departing ones',
+    render: renderWelcome
+  },
+  xp: {
+    icon:'⭐', name:'Levels & XP', desc:'Reward active members with XP and roles',
+    render: renderXP
+  },
+  reaction_roles: {
+    icon:'🎭', name:'Reaction Roles', desc:'Self-assign roles via emoji reactions',
+    render: renderReactionRoles
+  },
+  tickets: {
+    icon:'🎟️', name:'Support Tickets', desc:'Private channel support tickets',
+    render: renderTickets
+  },
+  logging: {
+    icon:'📋', name:'Audit Logging', desc:'Track all server activity in a log channel',
+    render: renderLogging
+  },
+  announcements: {
+    icon:'📢', name:'Announcements', desc:'Automated and scheduled announcements',
+    render: renderAnnouncements
+  },
+  trivia: {
+    icon:'🎮', name:'Trivia & Games', desc:'Anime quiz and mini-games',
+    render: renderTrivia
+  },
+  music: {
+    icon:'🎵', name:'Music Player', desc:'YouTube music in voice channels',
+    render: renderMusic
+  },
+  serverstats: {
+    icon:'📈', name:'Server Stats', desc:'Live stat channels',
+    render: renderServerStats
+  }
+};
 
-// Load servers
-async function loadServers() {
-    const r      = await fetch('/api/guilds');
-    const guilds = await r.json();
-    const grid   = document.getElementById('server-grid');
+// ── Boot ───────────────────────────────────────────────────────────────────
+async function boot() {
+  const me = await fetchJSON('/auth/me');
+  if (!me || !me.logged_in) { location.href = '/auth/login'; return; }
+  document.getElementById('user-name').textContent = me.username;
+  if (me.avatar) {
+    document.getElementById('user-ava').innerHTML = `<img class="user-ava" src="${me.avatar}" style="width:30px;height:30px;border-radius:50%;border:2px solid rgba(255,45,85,0.4)">`;
+  }
+  if (me.is_admin) document.getElementById('admin-link').style.display = 'flex';
 
-    if (!guilds.length) {
-        grid.innerHTML = '<div style="color:var(--muted);font-size:0.85rem">No servers found where you have admin permissions</div>';
-        return;
-    }
-
-    grid.innerHTML = '';
-    guilds.forEach(guild => {
-        const card = document.createElement('div');
-        card.className = 'server-card';
-        const iconHtml = guild.icon
-            ? `<img class="server-icon" src="https://cdn.discordapp.com/icons/${guild.id}/${guild.icon}.png" />`
-            : `<div class="server-icon-placeholder">${guild.name[0]}</div>`;
-        card.innerHTML = `${iconHtml}<span>${guild.name}</span>`;
-        card.onclick = () => selectServer(guild.id, card);
-        grid.appendChild(card);
+  const guilds = await fetchJSON('/api/guilds');
+  const sel = document.getElementById('server-select');
+  sel.innerHTML = '<option value="">— Select a server —</option>';
+  if (guilds && guilds.length) {
+    guilds.forEach(g => {
+      const o = document.createElement('option');
+      o.value = g.id; o.textContent = g.name;
+      sel.appendChild(o);
     });
+  }
 }
 
-async function selectServer(guildId, cardEl) {
-    document.querySelectorAll('.server-card').forEach(c => c.classList.remove('selected'));
-    cardEl.classList.add('selected');
-    currentGuildId = guildId;
-    const r   = await fetch(`/api/config/${guildId}`);
-    const cfg = await r.json();
-    currentConfig = cfg;
-    populateConfig(cfg);
-    document.getElementById('config-panel').style.display = 'block';
-    document.getElementById('no-server').style.display   = 'none';
+// ── Server switch ──────────────────────────────────────────────────────────
+async function switchServer(gid) {
+  currentGuildId = gid;
+  closePanel();
+
+  if (!gid) {
+    document.getElementById('no-server-state').style.display = 'block';
+    document.getElementById('modules-content').style.display = 'none';
+    document.getElementById('stats-strip').style.display = 'none';
+    return;
+  }
+
+  document.getElementById('no-server-state').style.display = 'none';
+  document.getElementById('modules-content').style.display = 'block';
+  document.getElementById('stats-strip').style.display = 'grid';
+
+  const cfg = await fetchJSON(`/api/config/${gid}`);
+  guildConfig = cfg || {};
+
+  // Display name + icon
+  const sel = document.getElementById('server-select');
+  const opt = sel.options[sel.selectedIndex];
+  document.getElementById('server-display-name').textContent = opt ? opt.text : gid;
+  document.getElementById('server-icon-ph').textContent = opt ? opt.text[0].toUpperCase() : 'S';
+
+  // Stats
+  document.getElementById('stat-commands').textContent = guildConfig.prefix || 'k!';
+  document.getElementById('stat-lang').textContent = (guildConfig.language || 'English').slice(0,2).toUpperCase();
+
+  // Sync toggles
+  const mods = guildConfig.modules || {};
+  Object.keys(MODULES).forEach(key => {
+    const enabled = !!(mods[key]?.enabled);
+    const toggle = document.getElementById(`toggle-${key}`);
+    const card   = document.getElementById(`card-${key}`);
+    const status = document.getElementById(`status-${key}`);
+    if (toggle) toggle.checked = enabled;
+    if (card)   card.classList.toggle('enabled', enabled);
+    if (status) { status.textContent = enabled ? 'Enabled' : 'Disabled'; status.className = `mod-status ${enabled ? 'on' : 'off'}`; }
+  });
+
+  // Count enabled
+  const enabledCount = Object.values(mods).filter(m => m?.enabled).length;
+  document.getElementById('stat-modules').textContent = enabledCount;
 }
 
-function populateConfig(cfg) {
-    document.getElementById('cfg-channel').value  = cfg.chat_channel || 'kami-ai';
-    document.getElementById('cfg-language').value = cfg.language || 'English';
-    document.getElementById('cfg-banned').checked = cfg.banned || false;
-    document.getElementById('cfg-welcome').value  = cfg.welcome_msg || '';
-    updateWelcomePreview();
-    const cmds = cfg.commands || {};
-    ['anime','manga','recommend','top','schedule','ask'].forEach(cmd => {
-        const el = document.getElementById(`cmd-${cmd}`);
-        if (el) el.checked = cmds[cmd] !== false;
+// ── Toggle module ──────────────────────────────────────────────────────────
+async function toggleModule(key, enabled) {
+  if (!currentGuildId) { showToast('Select a server first', 'error'); return; }
+  if (!guildConfig.modules) guildConfig.modules = {};
+  if (!guildConfig.modules[key]) guildConfig.modules[key] = {};
+  guildConfig.modules[key].enabled = enabled;
+
+  const card   = document.getElementById(`card-${key}`);
+  const status = document.getElementById(`status-${key}`);
+  card.classList.toggle('enabled', enabled);
+  status.textContent = enabled ? 'Enabled' : 'Disabled';
+  status.className   = `mod-status ${enabled ? 'on' : 'off'}`;
+
+  const enabledCount = Object.values(guildConfig.modules).filter(m => m?.enabled).length;
+  document.getElementById('stat-modules').textContent = enabledCount;
+
+  await saveConfig();
+}
+
+// ── Open module panel ──────────────────────────────────────────────────────
+function openModule(key) {
+  if (!currentGuildId) { showToast('Select a server first', 'error'); return; }
+  currentModule = key;
+  const m = MODULES[key];
+  document.getElementById('panel-icon').textContent = m.icon;
+  document.getElementById('panel-name').textContent = m.name;
+  document.getElementById('panel-desc').textContent = m.desc;
+  document.getElementById('panel-body').innerHTML   = '';
+  m.render(document.getElementById('panel-body'), (guildConfig.modules || {})[key] || {});
+  document.getElementById('config-panel').classList.remove('hidden');
+
+  // Mark active
+  document.querySelectorAll('.mod-card').forEach(c => c.classList.remove('active-view'));
+  const card = document.getElementById(`card-${key}`);
+  if (card) card.classList.add('active-view');
+}
+
+function closePanel() {
+  document.getElementById('config-panel').classList.add('hidden');
+  document.querySelectorAll('.mod-card').forEach(c => c.classList.remove('active-view'));
+  currentModule = null;
+}
+
+// ── Save current module panel ──────────────────────────────────────────────
+async function saveCurrentModule() {
+  if (!currentModule || !currentGuildId) return;
+  const body = document.getElementById('panel-body');
+  if (!guildConfig.modules) guildConfig.modules = {};
+  if (!guildConfig.modules[currentModule]) guildConfig.modules[currentModule] = {};
+
+  // Collect all named inputs
+  body.querySelectorAll('[data-key]').forEach(el => {
+    const key = el.dataset.key;
+    if (el.type === 'checkbox') guildConfig.modules[currentModule][key] = el.checked;
+    else if (el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')
+      guildConfig.modules[currentModule][key] = el.value;
+  });
+
+  // Collect reward rows
+  const rewardRows = body.querySelectorAll('.reward-row[data-idx]');
+  if (rewardRows.length) {
+    guildConfig.modules[currentModule].rewards = [];
+    rewardRows.forEach(row => {
+      const lvl  = row.querySelector('[data-key="lvl"]')?.value;
+      const role = row.querySelector('[data-key="role"]')?.value;
+      if (lvl && role) guildConfig.modules[currentModule].rewards.push({ level: parseInt(lvl), role });
     });
-}
+  }
 
-function updateWelcomePreview() {
-    const msg = document.getElementById('cfg-welcome').value;
-    document.getElementById('welcome-preview').textContent = msg.replace('{user}', '@YourName');
+  await saveConfig();
+  showToast('Saved ✓', 'success');
 }
-document.getElementById('cfg-welcome').addEventListener('input', updateWelcomePreview);
 
 async function saveConfig() {
-    if (!currentGuildId) return;
-    const config = {
-        chat_channel: document.getElementById('cfg-channel').value,
-        language:     document.getElementById('cfg-language').value,
-        banned:       document.getElementById('cfg-banned').checked,
-        welcome_msg:  document.getElementById('cfg-welcome').value,
-        commands: {
-            anime:     document.getElementById('cmd-anime').checked,
-            manga:     document.getElementById('cmd-manga').checked,
-            recommend: document.getElementById('cmd-recommend').checked,
-            top:       document.getElementById('cmd-top').checked,
-            schedule:  document.getElementById('cmd-schedule').checked,
-            ask:       document.getElementById('cmd-ask').checked,
-        }
-    };
-    const r    = await fetch(`/api/config/${currentGuildId}`, {
-        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(config)
-    });
-    const data = await r.json();
-    const status = document.getElementById('save-status');
-    if (data.success) {
-        status.textContent = '✅ Settings saved successfully!';
-        status.className   = 'save-status success';
-    } else {
-        status.textContent = '❌ Failed to save settings!';
-        status.className   = 'save-status error';
-    }
-    setTimeout(() => { status.textContent = 'Configure settings above and save'; status.className = 'save-status'; }, 3000);
+  if (!currentGuildId) return;
+  const r = await fetch(`/api/config/${currentGuildId}`, {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify(guildConfig)
+  });
+  const d = await r.json();
+  if (!d.success) showToast('Save failed', 'error');
 }
 
-loadUser();
-loadServers();
+// ── Module renderers ───────────────────────────────────────────────────────
+function renderAutomod(el, cfg) {
+  el.innerHTML = `
+    <div class="section-title-sm">Filters</div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Spam Detection</div><div class="f-toggle-sub">Block repeated messages</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="spam" ${cfg.spam?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Caps Filter</div><div class="f-toggle-sub">Limit excessive CAPS messages</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="caps" ${cfg.caps?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Link Filter</div><div class="f-toggle-sub">Block unauthorized links</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="links" ${cfg.links?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Mention Spam</div><div class="f-toggle-sub">Limit mass pinging</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="mentions" ${cfg.mentions?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="section-divider"></div>
+    <div class="field">
+      <div class="field-label">Spam threshold (messages/10s)</div>
+      <input type="number" class="f-number" data-key="spam_threshold" value="${cfg.spam_threshold||5}" min="2" max="20">
+    </div>
+    <div class="field">
+      <div class="field-label">Action on violation</div>
+      <select class="f-select" data-key="action">
+        <option value="delete" ${cfg.action==='delete'?'selected':''}>Delete message</option>
+        <option value="warn"   ${cfg.action==='warn'  ?'selected':''}>Warn user</option>
+        <option value="mute"   ${cfg.action==='mute'  ?'selected':''}>Temp mute (5 min)</option>
+        <option value="kick"   ${cfg.action==='kick'  ?'selected':''}>Kick user</option>
+      </select>
+    </div>
+    <div class="field">
+      <div class="field-label">Log channel (ID or #name)</div>
+      <input type="text" class="f-input" data-key="log_channel" placeholder="#mod-log" value="${cfg.log_channel||''}">
+    </div>
+    <div class="section-divider"></div>
+    <div class="section-title-sm">Banned Words</div>
+    <div class="field">
+      <div class="tag-input-wrap" id="banned-words-wrap">
+        ${(cfg.banned_words||[]).map(w=>`<div class="tag-chip">${w}<button onclick="removeTag(this,'banned-words-wrap')">×</button></div>`).join('')}
+        <input class="tag-input-inner" placeholder="Type word, press Enter..." onkeydown="addTag(event,'banned-words-wrap')">
+      </div>
+      <div class="field-hint">Press Enter to add each word</div>
+    </div>
+  `;
+}
+
+function renderWelcome(el, cfg) {
+  el.innerHTML = `
+    <div class="section-title-sm">Join Messages</div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Welcome Message</div><div class="f-toggle-sub">Send message when member joins</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="welcome_enabled" ${cfg.welcome_enabled?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-label">Welcome Channel</div>
+      <input type="text" class="f-input" data-key="welcome_channel" placeholder="#welcome" value="${cfg.welcome_channel||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Message <span style="color:var(--muted);font-weight:400">{user} {server} {count}</span></div>
+      <textarea class="f-textarea" data-key="welcome_msg" placeholder="Welcome {user} to {server}! You're member #{count} ⛩️">${cfg.welcome_msg||''}</textarea>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Auto-assign role</div><div class="f-toggle-sub">Give a role when member joins</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="auto_role_enabled" ${cfg.auto_role_enabled?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-label">Auto-role (name or ID)</div>
+      <input type="text" class="f-input" data-key="auto_role" placeholder="Member" value="${cfg.auto_role||''}">
+    </div>
+    <div class="section-divider"></div>
+    <div class="section-title-sm">Leave Messages</div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Goodbye Message</div><div class="f-toggle-sub">Send message when member leaves</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="leave_enabled" ${cfg.leave_enabled?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-label">Leave Channel</div>
+      <input type="text" class="f-input" data-key="leave_channel" placeholder="#general" value="${cfg.leave_channel||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Leave Message</div>
+      <textarea class="f-textarea" data-key="leave_msg" placeholder="{user} has left the server. 👋">${cfg.leave_msg||''}</textarea>
+    </div>
+  `;
+}
+
+function renderXP(el, cfg) {
+  const rewards = cfg.rewards || [];
+  el.innerHTML = `
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">XP Gain from messages</div><div class="f-toggle-sub">Users earn XP for chatting</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="xp_messages" ${cfg.xp_messages!==false?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Level-up announcements</div><div class="f-toggle-sub">Announce when user levels up</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="announce_levelup" ${cfg.announce_levelup?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:12px">
+      <div class="field-label">XP per message (range)</div>
+      <div style="display:flex;gap:8px">
+        <input type="number" class="f-number" data-key="xp_min" value="${cfg.xp_min||5}" min="1" max="50" style="flex:1">
+        <span style="align-self:center;color:var(--muted)">to</span>
+        <input type="number" class="f-number" data-key="xp_max" value="${cfg.xp_max||15}" min="1" max="100" style="flex:1">
+      </div>
+    </div>
+    <div class="field">
+      <div class="field-label">XP cooldown (seconds)</div>
+      <input type="number" class="f-number" data-key="xp_cooldown" value="${cfg.xp_cooldown||60}" min="0" max="3600">
+    </div>
+    <div class="field">
+      <div class="field-label">Announce channel</div>
+      <input type="text" class="f-input" data-key="announce_channel" placeholder="#general" value="${cfg.announce_channel||''}">
+    </div>
+    <div class="section-divider"></div>
+    <div class="section-title-sm">Role Rewards</div>
+    <div id="rewards-container">
+      ${rewards.map((r,i)=>`
+        <div class="reward-row" data-idx="${i}">
+          <input type="number" class="f-number" data-key="lvl" placeholder="Lvl" value="${r.level||''}" min="1">
+          <input type="text" class="f-input" data-key="role" placeholder="Role name or ID" value="${r.role||''}">
+          <button class="btn-rm" onclick="this.closest('.reward-row').remove()">✕</button>
+        </div>`).join('')}
+    </div>
+    <button class="btn-add-row" onclick="addRewardRow()">+ Add reward</button>
+  `;
+}
+
+function addRewardRow() {
+  const c = document.getElementById('rewards-container');
+  const idx = c.children.length;
+  const row = document.createElement('div');
+  row.className='reward-row';row.dataset.idx=idx;
+  row.innerHTML=`<input type="number" class="f-number" data-key="lvl" placeholder="Lvl" min="1"><input type="text" class="f-input" data-key="role" placeholder="Role name or ID"><button class="btn-rm" onclick="this.closest('.reward-row').remove()">✕</button>`;
+  c.appendChild(row);
+}
+
+function renderReactionRoles(el, cfg) {
+  el.innerHTML = `
+    <div style="font-size:0.82rem;color:var(--muted);line-height:1.6;margin-bottom:16px">
+      Reaction roles let members self-assign roles by reacting to a message.<br>
+      Use <code style="background:var(--dark3);padding:1px 5px;border-radius:4px;color:var(--cyan)">k!rr setup #channel</code> in Discord to create a panel.
+    </div>
+    <div class="field">
+      <div class="field-label">Reaction roles channel</div>
+      <input type="text" class="f-input" data-key="rr_channel" placeholder="#roles" value="${cfg.rr_channel||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Panel title</div>
+      <input type="text" class="f-input" data-key="rr_title" placeholder="🎭 Choose your roles!" value="${cfg.rr_title||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Panel description</div>
+      <textarea class="f-textarea" data-key="rr_desc" placeholder="React to get your roles!">${cfg.rr_desc||''}</textarea>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Unique roles</div><div class="f-toggle-sub">Only allow one role at a time</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="rr_unique" ${cfg.rr_unique?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="section-divider"></div>
+    <div style="font-size:0.75rem;color:var(--muted)">After saving, run <code style="background:var(--dark3);padding:1px 5px;border-radius:4px;color:var(--cyan)">k!rr create</code> in Discord to deploy the panel.</div>
+  `;
+}
+
+function renderTickets(el, cfg) {
+  el.innerHTML = `
+    <div class="field">
+      <div class="field-label">Ticket category name</div>
+      <input type="text" class="f-input" data-key="ticket_category" placeholder="Support Tickets" value="${cfg.ticket_category||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Support team role</div>
+      <input type="text" class="f-input" data-key="support_role" placeholder="Support Team" value="${cfg.support_role||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Ticket panel channel</div>
+      <input type="text" class="f-input" data-key="ticket_panel_channel" placeholder="#support" value="${cfg.ticket_panel_channel||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Open message (user sees this)</div>
+      <textarea class="f-textarea" data-key="ticket_open_msg" placeholder="Welcome! Support will be with you shortly. 🎟️">${cfg.ticket_open_msg||''}</textarea>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Transcript on close</div><div class="f-toggle-sub">Save full ticket log when closed</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="ticket_transcript" ${cfg.ticket_transcript?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">DM on close</div><div class="f-toggle-sub">Send transcript to user via DM</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="ticket_dm" ${cfg.ticket_dm?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-label">Max open tickets per user</div>
+      <input type="number" class="f-number" data-key="max_tickets" value="${cfg.max_tickets||1}" min="1" max="5">
+    </div>
+    <div class="section-divider"></div>
+    <div style="font-size:0.75rem;color:var(--muted)">Use <code style="background:var(--dark3);padding:1px 5px;border-radius:4px;color:var(--cyan)">k!ticket panel</code> in Discord to post the ticket button.</div>
+  `;
+}
+
+function renderLogging(el, cfg) {
+  el.innerHTML = `
+    <div class="field">
+      <div class="field-label">Log channel</div>
+      <input type="text" class="f-input" data-key="log_channel" placeholder="#audit-log" value="${cfg.log_channel||''}">
+    </div>
+    <div class="section-divider"></div>
+    <div class="section-title-sm">Events to log</div>
+    ${[
+      ['log_bans',     'Bans & Kicks',      'Log when members are banned or kicked'],
+      ['log_messages', 'Message edits/deletes', 'Log edited and deleted messages'],
+      ['log_joins',    'Member joins/leaves','Log members joining or leaving'],
+      ['log_roles',    'Role changes',       'Log role assignments and removals'],
+      ['log_channels', 'Channel changes',    'Log channel creation/deletion/edits'],
+      ['log_voice',    'Voice activity',     'Log voice channel joins and leaves'],
+      ['log_invites',  'Invite tracking',    'Track which invite was used to join'],
+    ].map(([key,name,sub])=>`
+      <div class="f-toggle-row">
+        <div class="f-toggle-info"><div class="f-toggle-name">${name}</div><div class="f-toggle-sub">${sub}</div></div>
+        <label class="f-toggle"><input type="checkbox" data-key="${key}" ${cfg[key]!==false?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+      </div>`).join('')}
+  `;
+}
+
+function renderAnnouncements(el, cfg) {
+  el.innerHTML = `
+    <div class="section-title-sm">Scheduled Messages</div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Daily Anime Tip</div><div class="f-toggle-sub">Post a daily anime fact/tip</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="daily_tip" ${cfg.daily_tip?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-label">Tips channel</div>
+      <input type="text" class="f-input" data-key="tips_channel" placeholder="#anime-facts" value="${cfg.tips_channel||''}">
+    </div>
+    <div class="section-divider"></div>
+    <div class="section-title-sm">YouTube Feed</div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">YouTube notifications</div><div class="f-toggle-sub">Post when a channel uploads</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="yt_enabled" ${cfg.yt_enabled?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-label">YouTube channel ID</div>
+      <input type="text" class="f-input" data-key="yt_channel_id" placeholder="UCxxxxxx..." value="${cfg.yt_channel_id||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Post to channel</div>
+      <input type="text" class="f-input" data-key="yt_post_channel" placeholder="#new-videos" value="${cfg.yt_post_channel||''}">
+    </div>
+    <div class="field">
+      <div class="field-label">Notification message</div>
+      <textarea class="f-textarea" data-key="yt_message" placeholder="🎬 New video: {title}\n{url}">${cfg.yt_message||''}</textarea>
+    </div>
+  `;
+}
+
+function renderTrivia(el, cfg) {
+  el.innerHTML = `
+    <div class="field">
+      <div class="field-label">Trivia channel</div>
+      <input type="text" class="f-input" data-key="trivia_channel" placeholder="#trivia" value="${cfg.trivia_channel||''}">
+      <div class="field-hint">Leave blank to allow trivia in any channel</div>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Anime Quiz</div><div class="f-toggle-sub">k!quiz — guess the anime character</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="anime_quiz" ${cfg.anime_quiz!==false?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Trivia Game</div><div class="f-toggle-sub">k!trivia — multiple choice anime questions</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="trivia_game" ${cfg.trivia_game!==false?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Hangman</div><div class="f-toggle-sub">k!hangman — guess the anime title</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="hangman" ${cfg.hangman!==false?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="section-divider"></div>
+    <div class="field">
+      <div class="field-label">Answer timeout (seconds)</div>
+      <input type="number" class="f-number" data-key="trivia_timeout" value="${cfg.trivia_timeout||30}" min="10" max="120">
+    </div>
+    <div class="field">
+      <div class="field-label">XP reward per correct answer</div>
+      <input type="number" class="f-number" data-key="trivia_xp" value="${cfg.trivia_xp||10}" min="0" max="100">
+    </div>
+  `;
+}
+
+function renderMusic(el, cfg) {
+  el.innerHTML = `
+    <div style="font-size:0.82rem;color:var(--muted);line-height:1.6;margin-bottom:14px">
+      Music commands: <code style="background:var(--dark3);padding:1px 5px;border-radius:4px;color:var(--cyan)">k!play</code> <code style="background:var(--dark3);padding:1px 5px;border-radius:4px;color:var(--cyan)">k!skip</code> <code style="background:var(--dark3);padding:1px 5px;border-radius:4px;color:var(--cyan)">k!queue</code> <code style="background:var(--dark3);padding:1px 5px;border-radius:4px;color:var(--cyan)">k!stop</code>
+    </div>
+    <div class="field">
+      <div class="field-label">DJ role (can control music)</div>
+      <input type="text" class="f-input" data-key="dj_role" placeholder="DJ" value="${cfg.dj_role||''}">
+      <div class="field-hint">Leave blank to allow everyone</div>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Vote to skip</div><div class="f-toggle-sub">Require majority vote to skip songs</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="vote_skip" ${cfg.vote_skip?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Auto-disconnect</div><div class="f-toggle-sub">Leave voice when queue is empty</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="auto_dc" ${cfg.auto_dc!==false?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:10px">
+      <div class="field-label">Max queue length</div>
+      <input type="number" class="f-number" data-key="max_queue" value="${cfg.max_queue||50}" min="5" max="200">
+    </div>
+    <div class="field">
+      <div class="field-label">Default volume (%)</div>
+      <input type="number" class="f-number" data-key="default_volume" value="${cfg.default_volume||50}" min="1" max="100">
+    </div>
+  `;
+}
+
+function renderServerStats(el, cfg) {
+  el.innerHTML = `
+    <div style="font-size:0.82rem;color:var(--muted);line-height:1.6;margin-bottom:14px">
+      Creates read-only voice channels that display live server data. Channel names update every 10 minutes.
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Member count</div><div class="f-toggle-sub">📊 Members: 1,234</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="stat_members" ${cfg.stat_members?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Online count</div><div class="f-toggle-sub">🟢 Online: 456</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="stat_online" ${cfg.stat_online?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Bot count</div><div class="f-toggle-sub">🤖 Bots: 12</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="stat_bots" ${cfg.stat_bots?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="f-toggle-row">
+      <div class="f-toggle-info"><div class="f-toggle-name">Server boosts</div><div class="f-toggle-sub">🚀 Boosts: 8</div></div>
+      <label class="f-toggle"><input type="checkbox" data-key="stat_boosts" ${cfg.stat_boosts?'checked':''}><div class="ft-track"></div><div class="ft-thumb"></div></label>
+    </div>
+    <div class="field" style="margin-top:12px">
+      <div class="field-label">Stats category name</div>
+      <input type="text" class="f-input" data-key="stats_category" placeholder="📊 Server Stats" value="${cfg.stats_category||''}">
+    </div>
+    <div class="section-divider"></div>
+    <div style="font-size:0.75rem;color:var(--muted)">Run <code style="background:var(--dark3);padding:1px 5px;border-radius:4px;color:var(--cyan)">k!stats setup</code> in Discord to create the channels.</div>
+  `;
+}
+
+// ── Tag input helpers ──────────────────────────────────────────────────────
+function addTag(e, wrapId) {
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const wrap = document.getElementById(wrapId);
+  const input = wrap.querySelector('.tag-input-inner');
+  const val = input.value.trim();
+  if (!val) return;
+  const chip = document.createElement('div');
+  chip.className = 'tag-chip';
+  chip.innerHTML = `${val}<button onclick="removeTag(this,'${wrapId}')">×</button>`;
+  wrap.insertBefore(chip, input);
+  input.value = '';
+}
+function removeTag(btn, wrapId) { btn.closest('.tag-chip').remove(); }
+function getTagValues(wrapId) {
+  return [...document.querySelectorAll(`#${wrapId} .tag-chip`)].map(c => c.textContent.replace('×','').trim());
+}
+
+// ── Fetch helper ───────────────────────────────────────────────────────────
+async function fetchJSON(url) {
+  try { const r = await fetch(url); return await r.json(); } catch { return null; }
+}
+
+// ── Toast ──────────────────────────────────────────────────────────────────
+let toastTimer;
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = `toast show ${type}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.className = 'toast', 2200);
+}
+
+// ── Views ──────────────────────────────────────────────────────────────────
+function showView(name) {
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById(`nav-${name}`)?.classList.add('active');
+}
+
+// ── Init ───────────────────────────────────────────────────────────────────
+boot();
 </script>
 </body>
 </html>
