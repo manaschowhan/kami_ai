@@ -1,7 +1,6 @@
 """
 ⛩️ KamiAI — Shared AI core
 Imported by both web_app.py and discord_bot.py.
-Previously duplicated in both files — any fix here now applies everywhere.
 """
 import json
 import time
@@ -14,7 +13,6 @@ client = Groq(api_key=GROQ_API_KEY)
 _cache: dict = {}
 
 def cache_get(key: str, ttl: int = 300):
-    """Return cached value if fresh, else None."""
     if key in _cache:
         value, ts = _cache[key]
         if time.time() - ts < ttl:
@@ -32,10 +30,6 @@ def cache_clear():
 SUPPORTED_LANGUAGES = {"English", "Hindi", "Bengali", "Japanese"}
 
 def detect_and_translate(text: str) -> tuple[str, str, bool]:
-    """
-    Returns (language, english_text, is_english).
-    Falls back to English on any error.
-    """
     try:
         r = client.chat.completions.create(
             model=GROQ_MODEL,
@@ -82,7 +76,6 @@ def is_casual(question: str) -> bool:
     q = question.lower().strip()
     if any(trigger in q for trigger in CASUAL_TRIGGERS):
         return True
-    # Short messages with no anime-specific words are treated as casual
     if len(q.split()) <= 3 and not any(kw in q for kw in ANIME_KEYWORDS):
         return True
     return False

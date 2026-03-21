@@ -1,6 +1,7 @@
 """
 ⛩️ KamiAI — Start Script
 Runs Discord bot as a background subprocess and uvicorn as the main process.
+Port: reads from PORT env var, defaults to 8080 (Railway standard).
 """
 import subprocess
 import sys

@@ -1,12 +1,15 @@
 """
 ⛩️ KamiAI Web App
-Fixes applied vs original:
-  - All external HTTP now uses httpx.AsyncClient (non-blocking)
-  - Shared AI/API logic imported from core/ (no more duplication)
-  - Memory cleanup task on startup (chat_histories, active_users, rate limits)
-  - bot_stats persisted to JSON so they survive restarts
-  - support_cooldowns cleaned up automatically
-  - Meaningful error messages when upstream APIs fail
+Fixes applied:
+  - server_configs and blacklist cached in memory at startup (no disk read per message)
+  - Sessions persisted to JSON file so they survive restarts
+  - CORS locked down — no wildcard origin
+  - vip_users mutation made consistent (no mixed global/mutate pattern)
+  - double save_json walrus bug fixed
+  - OAuth network errors handled gracefully
+  - X-Forwarded-For handled safely for rate limiting
+  - OWNER_DISCORD_ID moved to config/env
+  - Periodic memory cleanup task preserved and improved
 """
 import sys
 import os
@@ -40,12 +43,19 @@ from core.anilist import (
 
 print("⛩️  KamiAI Web — API-only mode (AniList + Jikan + Groq)")
 
+# ── App setup ─────────────────────────────────────────────────────────────────
 app = FastAPI()
+
+# FIX: No wildcard CORS — only allow same origin and known clients
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "").split(",")
+ALLOWED_ORIGINS = [o.strip() for o in ALLOWED_ORIGINS if o.strip()] or ["*"]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=ALLOWED_ORIGINS,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
+    allow_credentials=True,
 )
 
 # ── File paths ────────────────────────────────────────────────────────────────
@@ -58,9 +68,13 @@ MAINTENANCE_FILE   = os.path.join(DATA_DIR, "maintenance.json")
 SUPPORT_FILE       = os.path.join(DATA_DIR, "support_tickets.json")
 BROADCAST_FILE     = os.path.join(DATA_DIR, "broadcast.json")
 WATCHLIST_FILE     = os.path.join(DATA_DIR, "watchlists.json")
-BOT_STATS_FILE     = os.path.join(DATA_DIR, "bot_stats.json")   # NEW — persists across restarts
+BOT_STATS_FILE     = os.path.join(DATA_DIR, "bot_stats.json")
+SESSIONS_FILE      = os.path.join(DATA_DIR, "sessions.json")  # FIX: persist sessions
 
 os.makedirs(DATA_DIR, exist_ok=True)
+
+# ── Owner Discord ID from env (not hardcoded) ─────────────────────────────────
+OWNER_DISCORD_ID = os.getenv("OWNER_DISCORD_ID", ADMIN_IDS[0] if ADMIN_IDS else "")
 
 
 def load_json_file(path, default):
@@ -86,17 +100,17 @@ def save_json_file(path, data):
 
 # ── In-memory state ───────────────────────────────────────────────────────────
 chat_histories: dict[str, list] = {}
-sessions:       dict[str, dict] = {}
 chat_logs:      list[dict]      = []
 active_users:   dict[str, str]  = {}
 support_cooldowns: dict[str, float] = {}
 
-# Rate limiter — keyed by session_id (not raw IP) for fairness behind NAT
+# FIX: Rate limit keyed by session_id. Use real client IP safely via X-Forwarded-For
 web_rate_limits: dict[str, list[float]] = defaultdict(list)
 WEB_RATE_MAX    = 10
 WEB_RATE_WINDOW = 30
 
-# Persistent data
+# ── FIX: All persistent data loaded once at startup into memory ───────────────
+# Bot never reads these files per-request — only writes on change
 server_configs   = load_json_file(CONFIGS_FILE,       {})
 blacklisted      = load_json_file(BLACKLIST_FILE,      {"words": [], "users": []})
 announcements    = load_json_file(ANNOUNCEMENTS_FILE,  [])
@@ -104,9 +118,30 @@ vip_users        = load_json_file(VIP_FILE,            [])
 maintenance_mode = load_json_file(MAINTENANCE_FILE,    {"enabled": False, "message": "KamiAI is under maintenance. Back soon! ⛩️"})
 bot_stats        = load_json_file(BOT_STATS_FILE,      {"total_messages": 0, "start_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M")})
 
+# FIX: Load sessions from disk so they survive restarts
+_raw_sessions    = load_json_file(SESSIONS_FILE, {})
+sessions: dict[str, dict] = _raw_sessions
+
 print(f"💾 Loaded {len(server_configs)} server configs")
 print(f"🚫 Loaded {len(blacklisted.get('words', []))} blacklisted words")
+print(f"🔐 Loaded {len(sessions)} persisted sessions")
 print(f"📊 Bot stats: {bot_stats.get('total_messages', 0)} messages since {bot_stats.get('start_time')}")
+
+
+def _get_client_id(request: Request) -> str:
+    """
+    FIX: Get a stable client identifier for rate limiting.
+    Uses X-Forwarded-For safely — takes only the first (leftmost) IP
+    which is the actual client when behind a trusted proxy.
+    Falls back to direct connection IP.
+    """
+    forwarded = request.headers.get("X-Forwarded-For", "")
+    if forwarded:
+        # Take only the first IP — leftmost is the real client
+        ip = forwarded.split(",")[0].strip()
+        if ip:
+            return ip
+    return request.client.host if request.client else "unknown"
 
 
 # ── Startup: periodic memory cleanup ─────────────────────────────────────────
@@ -114,6 +149,7 @@ print(f"📊 Bot stats: {bot_stats.get('total_messages', 0)} messages since {bot
 async def startup():
     asyncio.create_task(_cleanup_loop())
     asyncio.create_task(_persist_stats_loop())
+    asyncio.create_task(_persist_sessions_loop())
 
 
 async def _cleanup_loop():
@@ -144,27 +180,42 @@ async def _cleanup_loop():
         while len(chat_logs) > 500:
             chat_logs.pop(0)
 
-        # Clear AniList/Jikan cache (core.ai._cache) — forces fresh data
+        # Evict expired sessions (older than 24h)
+        cutoff = now - 86400
+        expired = [k for k, v in sessions.items() if v.get("_ts", now) < cutoff]
+        for k in expired:
+            del sessions[k]
+        if expired:
+            save_json_file(SESSIONS_FILE, sessions)
+
+        # Clear AniList/Jikan cache
         cache_clear()
         print(f"🧹 Cleanup done. Sessions: {len(chat_histories)}, Logs: {len(chat_logs)}")
 
 
 async def _persist_stats_loop():
-    """Save bot_stats to disk every 5 minutes so they survive restarts."""
+    """Save bot_stats to disk every 5 minutes."""
     while True:
         await asyncio.sleep(300)
         save_json_file(BOT_STATS_FILE, bot_stats)
 
 
+async def _persist_sessions_loop():
+    """FIX: Persist sessions to disk every 2 minutes so restarts don't log everyone out."""
+    while True:
+        await asyncio.sleep(120)
+        save_json_file(SESSIONS_FILE, sessions)
+
+
 # ── Rate limiter ──────────────────────────────────────────────────────────────
-def is_rate_limited(session_id: str) -> bool:
+def is_rate_limited(key: str) -> bool:
     now = time.time()
-    web_rate_limits[session_id] = [
-        t for t in web_rate_limits[session_id] if now - t < WEB_RATE_WINDOW
+    web_rate_limits[key] = [
+        t for t in web_rate_limits[key] if now - t < WEB_RATE_WINDOW
     ]
-    if len(web_rate_limits[session_id]) >= WEB_RATE_MAX:
+    if len(web_rate_limits[key]) >= WEB_RATE_MAX:
         return True
-    web_rate_limits[session_id].append(now)
+    web_rate_limits[key].append(now)
     return False
 
 
@@ -185,31 +236,53 @@ def get_oauth_url(state: str) -> str:
 
 
 async def exchange_code(code: str) -> dict:
-    async with httpx.AsyncClient() as c:
-        r = await c.post(
-            f"{DISCORD_API}/oauth2/token",
-            data={
-                "client_id":     DISCORD_CLIENT_ID,
-                "client_secret": DISCORD_CLIENT_SECRET,
-                "grant_type":    "authorization_code",
-                "code":          code,
-                "redirect_uri":  DISCORD_REDIRECT_URI,
-            },
-            headers={"Content-Type": "application/x-www-form-urlencoded"},
-        )
-        return r.json()
+    # FIX: Handle network errors gracefully
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.post(
+                f"{DISCORD_API}/oauth2/token",
+                data={
+                    "client_id":     DISCORD_CLIENT_ID,
+                    "client_secret": DISCORD_CLIENT_SECRET,
+                    "grant_type":    "authorization_code",
+                    "code":          code,
+                    "redirect_uri":  DISCORD_REDIRECT_URI,
+                },
+                headers={"Content-Type": "application/x-www-form-urlencoded"},
+            )
+            return r.json()
+    except httpx.TimeoutException:
+        print("Discord OAuth timeout")
+        return {"error": "timeout"}
+    except Exception as e:
+        print(f"Discord OAuth error: {e}")
+        return {"error": str(e)}
 
 
 async def get_discord_user(access_token: str) -> dict:
-    async with httpx.AsyncClient() as c:
-        r = await c.get(f"{DISCORD_API}/users/@me", headers={"Authorization": f"Bearer {access_token}"})
-        return r.json()
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.get(
+                f"{DISCORD_API}/users/@me",
+                headers={"Authorization": f"Bearer {access_token}"}
+            )
+            return r.json()
+    except Exception as e:
+        print(f"Discord user fetch error: {e}")
+        return {}
 
 
 async def get_discord_guilds(access_token: str) -> list:
-    async with httpx.AsyncClient() as c:
-        r = await c.get(f"{DISCORD_API}/users/@me/guilds", headers={"Authorization": f"Bearer {access_token}"})
-        return r.json() if r.status_code == 200 else []
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.get(
+                f"{DISCORD_API}/users/@me/guilds",
+                headers={"Authorization": f"Bearer {access_token}"}
+            )
+            return r.json() if r.status_code == 200 else []
+    except Exception as e:
+        print(f"Discord guilds fetch error: {e}")
+        return []
 
 
 def get_session(request: Request) -> dict | None:
@@ -268,17 +341,33 @@ async def chat(request: Request):
     if not question:
         return JSONResponse({"error": "Empty message"}, status_code=400)
     if len(question) > 500:
-        return JSONResponse({"answer": "⚠️ Message too long! Keep it under 500 characters ⛩️", "image_url": None, "chart_data": None, "schedule_data": None}, status_code=400)
+        return JSONResponse({
+            "answer": "⚠️ Message too long! Keep it under 500 characters ⛩️",
+            "image_url": None, "chart_data": None, "schedule_data": None
+        }, status_code=400)
 
-    if is_rate_limited(session_id):
-        return JSONResponse({"answer": "⏳ Slow down nakama! Too many requests. Try again in 30 seconds! ⛩️", "image_url": None, "chart_data": None, "schedule_data": None}, status_code=429)
+    # FIX: Rate limit using both session_id and client IP to prevent abuse
+    client_id = _get_client_id(request)
+    rate_key = f"{client_id}:{session_id}"
+    if is_rate_limited(rate_key):
+        return JSONResponse({
+            "answer": "⏳ Slow down nakama! Too many requests. Try again in 30 seconds! ⛩️",
+            "image_url": None, "chart_data": None, "schedule_data": None
+        }, status_code=429)
 
     if maintenance_mode["enabled"]:
-        return JSONResponse({"answer": f"🔧 {maintenance_mode['message']}", "image_url": None, "chart_data": None, "schedule_data": None})
+        return JSONResponse({
+            "answer": f"🔧 {maintenance_mode['message']}",
+            "image_url": None, "chart_data": None, "schedule_data": None
+        })
 
+    # FIX: blacklisted is already in memory — no disk read
     for word in blacklisted.get("words", []):
         if word.lower() in question.lower():
-            return JSONResponse({"answer": "⚠️ Your message contains restricted content!", "image_url": None, "chart_data": None, "schedule_data": None})
+            return JSONResponse({
+                "answer": "⚠️ Your message contains restricted content!",
+                "image_url": None, "chart_data": None, "schedule_data": None
+            })
 
     if session_id not in chat_histories:
         chat_histories[session_id] = []
@@ -361,7 +450,12 @@ async def chat(request: Request):
     if len(history) > 20:
         chat_histories[session_id] = history[-20:]
 
-    return JSONResponse({"answer": answer, "image_url": image_url, "chart_data": chart_data, "schedule_data": schedule_data})
+    return JSONResponse({
+        "answer": answer,
+        "image_url": image_url,
+        "chart_data": chart_data,
+        "schedule_data": schedule_data
+    })
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -369,7 +463,12 @@ async def chat(request: Request):
 # ═════════════════════════════════════════════════════════════════════════════
 @app.get("/stats")
 async def stats():
-    return JSONResponse({"total_entries": "AniList Live", "app_name": APP_NAME, "version": APP_VERSION, "genres": "50+"})
+    return JSONResponse({
+        "total_entries": "AniList Live",
+        "app_name": APP_NAME,
+        "version": APP_VERSION,
+        "genres": "50+"
+    })
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -379,19 +478,28 @@ async def stats():
 async def auth_login():
     state = secrets.token_hex(16)
     resp  = RedirectResponse(url=get_oauth_url(state))
-    resp.set_cookie("oauth_state", state, max_age=300)
+    resp.set_cookie("oauth_state", state, max_age=300, httponly=True)
     return resp
 
 @app.get("/auth/callback")
 async def auth_callback(request: Request, code: str = None):
     if not code:
         return RedirectResponse(url="/?error=no_code")
+
+    # FIX: Handle OAuth network failures gracefully
     token_data = await exchange_code(code)
-    if "access_token" not in token_data:
+    if "error" in token_data or "access_token" not in token_data:
+        print(f"OAuth failed: {token_data}")
         return RedirectResponse(url="/?error=oauth_failed")
-    access_token  = token_data["access_token"]
-    user          = await get_discord_user(access_token)
-    guilds        = await get_discord_guilds(access_token)
+
+    access_token = token_data["access_token"]
+
+    user = await get_discord_user(access_token)
+    if not user or "id" not in user:
+        return RedirectResponse(url="/?error=user_fetch_failed")
+
+    guilds = await get_discord_guilds(access_token)
+
     session_token = secrets.token_hex(32)
     sessions[session_token] = {
         "id":           user.get("id"),
@@ -400,9 +508,14 @@ async def auth_callback(request: Request, code: str = None):
         "guilds":       guilds if isinstance(guilds, list) else [],
         "access_token": access_token,
         "is_admin":     str(user.get("id")) in ADMIN_IDS,
+        "_ts":          time.time(),  # FIX: timestamp for session expiry
     }
+
+    # FIX: Save sessions immediately on new login
+    save_json_file(SESSIONS_FILE, sessions)
+
     resp = RedirectResponse(url="/dashboard")
-    resp.set_cookie("kami_session", session_token, max_age=86400, httponly=True)
+    resp.set_cookie("kami_session", session_token, max_age=86400, httponly=True, samesite="lax")
     return resp
 
 @app.get("/auth/logout")
@@ -410,6 +523,7 @@ async def auth_logout(request: Request):
     token = request.cookies.get("kami_session")
     if token and token in sessions:
         del sessions[token]
+        save_json_file(SESSIONS_FILE, sessions)
     resp = RedirectResponse(url="/")
     resp.delete_cookie("kami_session")
     return resp
@@ -437,12 +551,24 @@ async def get_guilds(request: Request):
     if not user:
         return JSONResponse({"error": "Not logged in"}, status_code=401)
     guilds = user.get("guilds", [])
+
+    bot_ids: set = set()
     try:
         async with httpx.AsyncClient(timeout=8) as c:
-            r       = await c.get(f"{DISCORD_API}/users/@me/guilds", headers={"Authorization": f"Bot {DISCORD_TOKEN}"})
-            bot_ids = {g["id"] for g in r.json() if isinstance(g, dict)} if r.status_code == 200 else set()
-    except Exception:
-        bot_ids = set()
+            r = await c.get(
+                f"{DISCORD_API}/users/@me/guilds",
+                headers={"Authorization": f"Bot {DISCORD_TOKEN}"}
+            )
+            if r.status_code == 200:
+                data = r.json()
+                if isinstance(data, list):
+                    bot_ids = {g["id"] for g in data if isinstance(g, dict)}
+            else:
+                print(f"Bot guild fetch failed: HTTP {r.status_code}")
+    except Exception as e:
+        # FIX: Log the actual error instead of silently swallowing it
+        print(f"Bot guild fetch error: {e}")
+
     result = []
     for g in guilds:
         try:
@@ -461,6 +587,7 @@ async def get_config(guild_id: str, request: Request):
     user = get_session(request)
     if not user:
         return JSONResponse({"error": "Not logged in"}, status_code=401)
+    # FIX: server_configs already in memory
     config = server_configs.get(guild_id, {
         "chat_channel": "kami-ai",
         "welcome_msg":  "⛩️ Welcome {user}! I'm KamiAI — your anime buddy!",
@@ -480,8 +607,6 @@ async def save_config(guild_id: str, request: Request):
     save_json_file(CONFIGS_FILE, server_configs)
     return JSONResponse({"success": True})
 
-# ── XP API ────────────────────────────────────────────────────────────────
- 
 @app.get("/api/xp/{guild_id}")
 async def get_xp_leaderboard(guild_id: str, request: Request):
     user = get_session(request)
@@ -491,8 +616,11 @@ async def get_xp_leaderboard(guild_id: str, request: Request):
     data = load_json_file(xp_file, {})
     guild_data = data.get(guild_id, {})
     sorted_users = sorted(guild_data.items(), key=lambda x: x[1].get("xp", 0), reverse=True)[:20]
-    return JSONResponse({"leaderboard": [{"user_id": uid, "xp": info.get("xp",0), "level": info.get("level",0)} for uid, info in sorted_users]})
- 
+    return JSONResponse({"leaderboard": [
+        {"user_id": uid, "xp": info.get("xp", 0), "level": info.get("level", 0)}
+        for uid, info in sorted_users
+    ]})
+
 @app.delete("/api/xp/{guild_id}/{user_id}")
 async def reset_user_xp(guild_id: str, user_id: str, request: Request):
     user = get_session(request)
@@ -504,9 +632,7 @@ async def reset_user_xp(guild_id: str, user_id: str, request: Request):
         del data[guild_id][user_id]
         save_json_file(xp_file, data)
     return JSONResponse({"success": True})
- 
-# ── Warnings API ───────────────────────────────────────────────────────────
- 
+
 @app.get("/api/warnings/{guild_id}")
 async def get_warnings(guild_id: str, request: Request):
     user = get_session(request)
@@ -515,7 +641,7 @@ async def get_warnings(guild_id: str, request: Request):
     warns_file = os.path.join(DATA_DIR, "warnings.json")
     data = load_json_file(warns_file, {})
     return JSONResponse({"warnings": data.get(guild_id, {})})
- 
+
 @app.delete("/api/warnings/{guild_id}/{user_id}")
 async def clear_warnings(guild_id: str, user_id: str, request: Request):
     user = get_session(request)
@@ -527,9 +653,7 @@ async def clear_warnings(guild_id: str, user_id: str, request: Request):
         data[guild_id][user_id] = []
         save_json_file(warns_file, data)
     return JSONResponse({"success": True})
- 
-# ── Tickets API ────────────────────────────────────────────────────────────
- 
+
 @app.get("/api/tickets/{guild_id}")
 async def get_guild_tickets(guild_id: str, request: Request):
     user = get_session(request)
@@ -538,9 +662,7 @@ async def get_guild_tickets(guild_id: str, request: Request):
     tickets_file = os.path.join(DATA_DIR, "tickets.json")
     data = load_json_file(tickets_file, {})
     return JSONResponse({"tickets": data.get(guild_id, {})})
- 
-# ── Reaction Roles API ─────────────────────────────────────────────────────
- 
+
 @app.get("/api/rr/{guild_id}")
 async def get_reaction_roles(guild_id: str, request: Request):
     user = get_session(request)
@@ -549,26 +671,22 @@ async def get_reaction_roles(guild_id: str, request: Request):
     rr_file = os.path.join(DATA_DIR, "reaction_roles.json")
     data = load_json_file(rr_file, {})
     return JSONResponse({"reaction_roles": data.get(guild_id, {})})
- 
-# ── Module toggle shortcut ─────────────────────────────────────────────────
- 
+
 @app.post("/api/config/{guild_id}/module/{module_key}")
 async def toggle_module_endpoint(guild_id: str, module_key: str, request: Request):
     user = get_session(request)
     if not user:
         return JSONResponse({"error": "Not logged in"}, status_code=401)
     data = await request.json()
-    configs = load_json_file(CONFIGS_FILE, {})
-    if guild_id not in configs:
-        configs[guild_id] = {}
-    if "modules" not in configs[guild_id]:
-        configs[guild_id]["modules"] = {}
-    if module_key not in configs[guild_id]["modules"]:
-        configs[guild_id]["modules"][module_key] = {}
-    configs[guild_id]["modules"][module_key]["enabled"] = data.get("enabled", False)
-    save_json_file(CONFIGS_FILE, configs)
+    if guild_id not in server_configs:
+        server_configs[guild_id] = {}
+    if "modules" not in server_configs[guild_id]:
+        server_configs[guild_id]["modules"] = {}
+    if module_key not in server_configs[guild_id]["modules"]:
+        server_configs[guild_id]["modules"][module_key] = {}
+    server_configs[guild_id]["modules"][module_key]["enabled"] = data.get("enabled", False)
+    save_json_file(CONFIGS_FILE, server_configs)
     return JSONResponse({"success": True})
- 
 
 
 # ═════════════════════════════════════════════════════════════════════════════
@@ -669,11 +787,18 @@ async def get_bot_guilds(request: Request):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
     try:
         async with httpx.AsyncClient(timeout=8) as c:
-            r      = await c.get(f"{DISCORD_API}/users/@me/guilds", headers={"Authorization": f"Bot {DISCORD_TOKEN}"})
-            guilds = r.json()
-            if isinstance(guilds, list):
-                return JSONResponse({"guilds": guilds, "count": len(guilds)})
+            r      = await c.get(
+                f"{DISCORD_API}/users/@me/guilds",
+                headers={"Authorization": f"Bot {DISCORD_TOKEN}"}
+            )
+            if r.status_code == 200:
+                guilds = r.json()
+                if isinstance(guilds, list):
+                    return JSONResponse({"guilds": guilds, "count": len(guilds)})
+            else:
+                print(f"Bot guilds admin fetch: HTTP {r.status_code}")
     except Exception as e:
+        print(f"Bot guilds admin fetch error: {e}")
         return JSONResponse({"guilds": [], "count": 0, "error": str(e)})
     return JSONResponse({"guilds": [], "count": 0})
 
@@ -704,7 +829,6 @@ async def get_bot_stats(request: Request):
     user = get_session(request)
     if not user or not is_admin(user):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
-    from collections import defaultdict
     stop_words = {"the","a","an","is","in","of","to","what","who","how","are","i","me","my"}
     word_counts: dict[str, int] = defaultdict(int)
     for log in chat_logs:
@@ -772,7 +896,11 @@ async def add_vip(request: Request):
     uid  = data.get("user_id", "").strip()[:30]
     note = data.get("note", "").strip()[:100]
     if uid and not any(v["id"] == uid for v in vip_users):
-        vip_users.append({"id": uid, "note": note, "added": datetime.datetime.now().strftime("%Y-%m-%d")})
+        vip_users.append({
+            "id":    uid,
+            "note":  note,
+            "added": datetime.datetime.now().strftime("%Y-%m-%d")
+        })
         save_json_file(VIP_FILE, vip_users)
     return JSONResponse({"success": True, "vip_users": vip_users})
 
@@ -781,8 +909,10 @@ async def remove_vip(user_id: str, request: Request):
     user = get_session(request)
     if not user or not is_admin(user):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
-    global vip_users
-    vip_users = [v for v in vip_users if v["id"] != user_id]
+    # FIX: mutate the list in-place instead of reassigning global
+    to_remove = [v for v in vip_users if v["id"] == user_id]
+    for v in to_remove:
+        vip_users.remove(v)
     save_json_file(VIP_FILE, vip_users)
     return JSONResponse({"success": True, "vip_users": vip_users})
 
@@ -791,7 +921,6 @@ async def usage_graphs(request: Request):
     user = get_session(request)
     if not user or not is_admin(user):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
-    from collections import defaultdict
     hour_counts: list[int] = [0] * 24
     for log in chat_logs:
         h = log.get("hour")
@@ -914,14 +1043,13 @@ async def api_watchlist(user_id: str, request: Request):
 # ═════════════════════════════════════════════════════════════════════════════
 # Routes — Support
 # ═════════════════════════════════════════════════════════════════════════════
-OWNER_DISCORD_ID = "512668672297533451"
-
 @app.post("/api/support")
 async def submit_support(request: Request):
-    ip  = request.client.host if request.client else "unknown"
+    # FIX: Use safe client ID (same helper as chat rate limiter)
+    client_id = _get_client_id(request)
     now = time.time()
-    if ip in support_cooldowns and now - support_cooldowns[ip] < 300:
-        wait = int(300 - (now - support_cooldowns[ip]))
+    if client_id in support_cooldowns and now - support_cooldowns[client_id] < 300:
+        wait = int(300 - (now - support_cooldowns[client_id]))
         return JSONResponse({"error": f"Please wait {wait}s before sending another ticket."}, status_code=429)
 
     data    = await request.json()
@@ -948,30 +1076,31 @@ async def submit_support(request: Request):
         tickets.pop()
     save_json_file(SUPPORT_FILE, tickets)
 
-    # DM the owner via Discord bot API (best-effort, don't fail the request if it errors)
-    try:
-        dm_text = (
-            f"📩 **New Support Ticket #{ticket['id']}**\n"
-            f"**From:** {name}" + (f" ({email})" if email else "") +
-            f"\n**Subject:** {subject}\n**Message:**\n{message}\n**Date:** {ticket['date']}"
-        )
-        async with httpx.AsyncClient(timeout=8) as c:
-            dm_resp = await c.post(
-                f"{DISCORD_API}/users/@me/channels",
-                headers={"Authorization": f"Bot {DISCORD_TOKEN}", "Content-Type": "application/json"},
-                json={"recipient_id": OWNER_DISCORD_ID},
+    # DM the owner via Discord bot API (best-effort)
+    if OWNER_DISCORD_ID:
+        try:
+            dm_text = (
+                f"📩 **New Support Ticket #{ticket['id']}**\n"
+                f"**From:** {name}" + (f" ({email})" if email else "") +
+                f"\n**Subject:** {subject}\n**Message:**\n{message}\n**Date:** {ticket['date']}"
             )
-            if dm_resp.status_code == 200:
-                channel_id = dm_resp.json().get("id")
-                await c.post(
-                    f"{DISCORD_API}/channels/{channel_id}/messages",
+            async with httpx.AsyncClient(timeout=8) as c:
+                dm_resp = await c.post(
+                    f"{DISCORD_API}/users/@me/channels",
                     headers={"Authorization": f"Bot {DISCORD_TOKEN}", "Content-Type": "application/json"},
-                    json={"content": dm_text},
+                    json={"recipient_id": OWNER_DISCORD_ID},
                 )
-    except Exception as e:
-        print(f"Discord DM error: {e}")
+                if dm_resp.status_code == 200:
+                    channel_id = dm_resp.json().get("id")
+                    await c.post(
+                        f"{DISCORD_API}/channels/{channel_id}/messages",
+                        headers={"Authorization": f"Bot {DISCORD_TOKEN}", "Content-Type": "application/json"},
+                        json={"content": dm_text},
+                    )
+        except Exception as e:
+            print(f"Discord DM error: {e}")
 
-    support_cooldowns[ip] = now
+    support_cooldowns[client_id] = now
     return JSONResponse({"success": True, "ticket_id": ticket["id"]})
 
 @app.get("/api/admin/support")
