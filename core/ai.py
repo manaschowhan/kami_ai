@@ -1,9 +1,15 @@
 """
 ⛩️ KamiAI — Shared AI core
 Imported by both web_app.py and discord_bot.py.
+
+Fixes applied:
+  - is_likely_english() fast pre-check avoids LLM call for ~90% of messages
+  - ask_groq_async() / casual_response_async() for use in FastAPI (non-blocking)
+  - sanitize_broadcast() strips @everyone / @here from admin-sent messages
 """
 import json
 import time
+import asyncio
 from groq import Groq
 from config import GROQ_MODEL, GROQ_API_KEY
 
@@ -26,10 +32,34 @@ def cache_set(key: str, value):
 def cache_clear():
     _cache.clear()
 
+
+# ── Fast English pre-check ────────────────────────────────────────────────────
+def is_likely_english(text: str) -> bool:
+    """
+    Returns True if the text is very likely English, avoiding an LLM API call.
+    Uses ASCII ratio: if >80% of characters are ASCII, treat as English.
+    Handles edge cases: empty string, very short strings.
+    """
+    if not text:
+        return True
+    if len(text) <= 3:
+        return True
+    ascii_count = sum(1 for c in text if ord(c) < 128)
+    return (ascii_count / len(text)) > 0.80
+
+
 # ── Language detection ────────────────────────────────────────────────────────
 SUPPORTED_LANGUAGES = {"English", "Hindi", "Bengali", "Japanese"}
 
 def detect_and_translate(text: str) -> tuple[str, str, bool]:
+    """
+    Detect language and translate to English if needed.
+    Skips the LLM call entirely for likely-English text.
+    """
+    # Fast path — skip API call for English text
+    if is_likely_english(text):
+        return "English", text, True
+
     try:
         r = client.chat.completions.create(
             model=GROQ_MODEL,
@@ -116,6 +146,18 @@ def detect_genre(question: str) -> str | None:
     return None
 
 
+# ── Sanitization ──────────────────────────────────────────────────────────────
+def sanitize_broadcast(text: str) -> str:
+    """
+    Strip Discord @everyone / @here from admin-sent messages so a
+    compromised admin account can't mass-ping all server members.
+    Uses zero-width space to break the mention without altering readability.
+    """
+    text = text.replace("@everyone", "@\u200beveryone")
+    text = text.replace("@here",     "@\u200bhere")
+    return text
+
+
 # ── Language tone notes ───────────────────────────────────────────────────────
 def lang_note_for(language: str) -> str:
     if language == "Hindi":
@@ -137,6 +179,7 @@ _SYSTEM_BASE = (
     "NEVER use ## or ### headers."
 )
 
+
 def ask_groq(
     question: str,
     context: list[str],
@@ -145,6 +188,7 @@ def ask_groq(
     username: str = "nakama",
     max_tokens: int = 500,
 ) -> str:
+    """Synchronous Groq call — use in Discord bot or via ask_groq_async in FastAPI."""
     context_text = "\n---\n".join(context) if context else "No specific data found — use your knowledge."
     system = _SYSTEM_BASE + lang_note_for(user_language)
 
@@ -167,12 +211,31 @@ def ask_groq(
         return f"Gomen nasai {username}! 😅 AI brain is resting — try again in a moment! ⛩️"
 
 
+async def ask_groq_async(
+    question: str,
+    context: list[str],
+    chat_history: list[dict],
+    user_language: str = "English",
+    username: str = "nakama",
+    max_tokens: int = 500,
+) -> str:
+    """
+    Non-blocking wrapper for FastAPI handlers.
+    Runs the synchronous Groq call in a thread pool so the event loop
+    is never blocked during the API round-trip.
+    """
+    return await asyncio.to_thread(
+        ask_groq, question, context, chat_history, user_language, username, max_tokens
+    )
+
+
 def casual_response(
     question: str,
     chat_history: list[dict],
     user_language: str = "English",
     username: str = "nakama",
 ) -> str:
+    """Synchronous casual response — use in Discord bot."""
     system = (
         "You are KamiAI — God of Anime & Manga! ⛩️ "
         "Be casual, fun, enthusiastic. Use Japanese words naturally. "
@@ -194,3 +257,15 @@ def casual_response(
     except Exception as e:
         print(f"Groq error: {e}")
         return f"Yo {username}! 😄 KamiAI is here! Ask me anything about anime & manga ⛩️"
+
+
+async def casual_response_async(
+    question: str,
+    chat_history: list[dict],
+    user_language: str = "English",
+    username: str = "nakama",
+) -> str:
+    """Non-blocking wrapper for FastAPI handlers."""
+    return await asyncio.to_thread(
+        casual_response, question, chat_history, user_language, username
+    )

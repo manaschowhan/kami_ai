@@ -1,15 +1,18 @@
 """
 ⛩️ KamiAI Web App
+
 Fixes applied:
-  - server_configs and blacklist cached in memory at startup (no disk read per message)
-  - Sessions persisted to JSON file so they survive restarts
-  - CORS locked down — no wildcard origin
-  - vip_users mutation made consistent (no mixed global/mutate pattern)
-  - double save_json walrus bug fixed
-  - OAuth network errors handled gracefully
-  - X-Forwarded-For handled safely for rate limiting
-  - OWNER_DISCORD_ID moved to config/env
-  - Periodic memory cleanup task preserved and improved
+  - Sessions no longer store Discord access_token on disk (security)
+  - CORS falls back to same-origin ("") instead of wildcard "*"
+  - ask_groq / casual_response use async wrappers (non-blocking event loop)
+  - detect_and_translate fast-path skips LLM for English messages
+  - Rate limiter keyed purely on client IP (not user-controlled session_id)
+  - In-memory cache for tickets & warnings (no per-request disk reads)
+  - broadcast messages sanitized against @everyone / @here injection
+  - Chat history evicts oldest session at insertion time (bounded memory)
+  - Startup logging via Python logging module instead of bare print()
+  - OWNER_DISCORD_ID from env
+  - Session expiry cleanup preserved; access_token never written to disk
 """
 import sys
 import os
@@ -18,6 +21,7 @@ from config import *
 
 import json
 import asyncio
+import logging
 import secrets
 import time
 import datetime
@@ -31,7 +35,8 @@ import uvicorn
 
 from core.ai import (
     detect_and_translate, is_casual, detect_genre,
-    ask_groq, casual_response, cache_clear,
+    ask_groq_async, casual_response_async, cache_clear,
+    sanitize_broadcast,
 )
 from core.anilist import (
     get_trending_anime, get_top_anime, get_genre_anime,
@@ -41,18 +46,30 @@ from core.anilist import (
     get_character_info, get_upcoming_anime,
 )
 
-print("⛩️  KamiAI Web — API-only mode (AniList + Jikan + Groq)")
+# ── Logging ───────────────────────────────────────────────────────────────────
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+log = logging.getLogger("kamai.web")
+
+log.info("⛩️  KamiAI Web — API-only mode (AniList + Jikan + Groq)")
 
 # ── App setup ─────────────────────────────────────────────────────────────────
 app = FastAPI()
 
-# FIX: No wildcard CORS — only allow same origin and known clients
-ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "").split(",")
-ALLOWED_ORIGINS = [o.strip() for o in ALLOWED_ORIGINS if o.strip()] or ["*"]
+# FIX: No wildcard CORS.
+# If ALLOWED_ORIGINS is not set, we use "" (same-origin only) instead of "*".
+# Set ALLOWED_ORIGINS=https://your-domain.com in Railway Variables.
+_raw_origins = os.getenv("ALLOWED_ORIGINS", "").split(",")
+ALLOWED_ORIGINS = [o.strip() for o in _raw_origins if o.strip()]
+if not ALLOWED_ORIGINS:
+    log.warning("ALLOWED_ORIGINS not set — CORS restricted to same-origin only")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=ALLOWED_ORIGINS,
+    allow_origins=ALLOWED_ORIGINS or [],   # empty list = same-origin only
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
     allow_credentials=True,
@@ -69,11 +86,13 @@ SUPPORT_FILE       = os.path.join(DATA_DIR, "support_tickets.json")
 BROADCAST_FILE     = os.path.join(DATA_DIR, "broadcast.json")
 WATCHLIST_FILE     = os.path.join(DATA_DIR, "watchlists.json")
 BOT_STATS_FILE     = os.path.join(DATA_DIR, "bot_stats.json")
-SESSIONS_FILE      = os.path.join(DATA_DIR, "sessions.json")  # FIX: persist sessions
+SESSIONS_FILE      = os.path.join(DATA_DIR, "sessions.json")
+WARNINGS_FILE      = os.path.join(DATA_DIR, "warnings.json")
+TICKETS_FILE       = os.path.join(DATA_DIR, "tickets.json")
 
 os.makedirs(DATA_DIR, exist_ok=True)
 
-# ── Owner Discord ID from env (not hardcoded) ─────────────────────────────────
+# ── Owner Discord ID from env ─────────────────────────────────────────────────
 OWNER_DISCORD_ID = os.getenv("OWNER_DISCORD_ID", ADMIN_IDS[0] if ADMIN_IDS else "")
 
 
@@ -83,7 +102,7 @@ def load_json_file(path, default):
             with open(path, "r", encoding="utf-8") as f:
                 return json.load(f)
     except Exception as e:
-        print(f"⚠️  Failed to load {path}: {e}")
+        log.error("Failed to load %s: %s", path, e)
     return default
 
 
@@ -94,57 +113,67 @@ def save_json_file(path, data):
             json.dump(data, f, ensure_ascii=False, indent=2)
         return True
     except Exception as e:
-        print(f"⚠️  Failed to save {path}: {e}")
+        log.error("Failed to save %s: %s", path, e)
         return False
 
 
 # ── In-memory state ───────────────────────────────────────────────────────────
-chat_histories: dict[str, list] = {}
-chat_logs:      list[dict]      = []
-active_users:   dict[str, str]  = {}
+chat_histories: dict[str, list]   = {}
+chat_logs:      list[dict]        = []
+active_users:   dict[str, str]    = {}
 support_cooldowns: dict[str, float] = {}
 
-# FIX: Rate limit keyed by session_id. Use real client IP safely via X-Forwarded-For
+# FIX: Rate limit keyed only by client IP — not by user-supplied session_id.
+# Previously f"{client_id}:{session_id}" where session_id came from request body,
+# meaning a crafted session_id could break another user's rate limiting.
 web_rate_limits: dict[str, list[float]] = defaultdict(list)
 WEB_RATE_MAX    = 10
 WEB_RATE_WINDOW = 30
 
-# ── FIX: All persistent data loaded once at startup into memory ───────────────
-# Bot never reads these files per-request — only writes on change
+# ── Persistent data loaded once at startup ────────────────────────────────────
 server_configs   = load_json_file(CONFIGS_FILE,       {})
 blacklisted      = load_json_file(BLACKLIST_FILE,      {"words": [], "users": []})
 announcements    = load_json_file(ANNOUNCEMENTS_FILE,  [])
 vip_users        = load_json_file(VIP_FILE,            [])
-maintenance_mode = load_json_file(MAINTENANCE_FILE,    {"enabled": False, "message": "KamiAI is under maintenance. Back soon! ⛩️"})
-bot_stats        = load_json_file(BOT_STATS_FILE,      {"total_messages": 0, "start_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M")})
+maintenance_mode = load_json_file(MAINTENANCE_FILE,    {
+    "enabled": False,
+    "message": "KamiAI is under maintenance. Back soon! ⛩️"
+})
+bot_stats        = load_json_file(BOT_STATS_FILE, {
+    "total_messages": 0,
+    "start_time": datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+})
 
-# FIX: Load sessions from disk so they survive restarts
-_raw_sessions    = load_json_file(SESSIONS_FILE, {})
-sessions: dict[str, dict] = _raw_sessions
+# FIX: In-memory caches for tickets and warnings (no per-request disk reads)
+_warnings_cache: dict = load_json_file(WARNINGS_FILE, {})
+_tickets_cache:  dict = load_json_file(TICKETS_FILE,  {})
 
-print(f"💾 Loaded {len(server_configs)} server configs")
-print(f"🚫 Loaded {len(blacklisted.get('words', []))} blacklisted words")
-print(f"🔐 Loaded {len(sessions)} persisted sessions")
-print(f"📊 Bot stats: {bot_stats.get('total_messages', 0)} messages since {bot_stats.get('start_time')}")
+# FIX: Sessions loaded from disk — but access_token is NEVER written to disk.
+# We store it only in the in-memory sessions dict for the lifetime of the process.
+_raw_sessions: dict = load_json_file(SESSIONS_FILE, {})
+sessions: dict[str, dict] = _raw_sessions   # access_token fields were never saved
+
+log.info("💾 Loaded %d server configs", len(server_configs))
+log.info("🚫 Loaded %d blacklisted words", len(blacklisted.get("words", [])))
+log.info("🔐 Loaded %d persisted sessions", len(sessions))
+log.info("📊 Bot stats: %d messages since %s",
+         bot_stats.get("total_messages", 0), bot_stats.get("start_time"))
 
 
-def _get_client_id(request: Request) -> str:
+def _get_client_ip(request: Request) -> str:
     """
-    FIX: Get a stable client identifier for rate limiting.
-    Uses X-Forwarded-For safely — takes only the first (leftmost) IP
-    which is the actual client when behind a trusted proxy.
-    Falls back to direct connection IP.
+    Get a stable client IP for rate limiting.
+    Uses X-Forwarded-For safely — takes only the first (leftmost) IP.
     """
     forwarded = request.headers.get("X-Forwarded-For", "")
     if forwarded:
-        # Take only the first IP — leftmost is the real client
         ip = forwarded.split(",")[0].strip()
         if ip:
             return ip
     return request.client.host if request.client else "unknown"
 
 
-# ── Startup: periodic memory cleanup ─────────────────────────────────────────
+# ── Startup ───────────────────────────────────────────────────────────────────
 @app.on_event("startup")
 async def startup():
     asyncio.create_task(_cleanup_loop())
@@ -158,64 +187,70 @@ async def _cleanup_loop():
         await asyncio.sleep(3600)
         now = time.time()
 
-        # Rate limit buckets — trim stale entries
         for key in list(web_rate_limits.keys()):
             web_rate_limits[key] = [t for t in web_rate_limits[key] if now - t < WEB_RATE_WINDOW]
             if not web_rate_limits[key]:
                 del web_rate_limits[key]
 
-        # Support cooldowns — entries older than 10 min are safe to drop
         for ip in list(support_cooldowns.keys()):
             if now - support_cooldowns[ip] > 600:
                 del support_cooldowns[ip]
 
-        # Chat histories — keep newest 500 sessions, evict oldest
+        # FIX: Also cap chat_histories at insertion time (see /chat handler),
+        # but clean up stragglers here too.
         if len(chat_histories) > 500:
-            oldest_keys = list(chat_histories.keys())[:100]
-            for k in oldest_keys:
+            for k in list(chat_histories.keys())[:100]:
                 del chat_histories[k]
                 active_users.pop(k, None)
 
-        # Trim chat logs to last 500
         while len(chat_logs) > 500:
             chat_logs.pop(0)
 
-        # Evict expired sessions (older than 24h)
+        # Evict sessions older than 24h
         cutoff = now - 86400
-        expired = [k for k, v in sessions.items() if v.get("_ts", now) < cutoff]
+        expired = [k for k, v in list(sessions.items()) if v.get("_ts", now) < cutoff]
         for k in expired:
             del sessions[k]
         if expired:
-            save_json_file(SESSIONS_FILE, sessions)
+            _save_sessions_to_disk()
+            log.info("🧹 Evicted %d expired sessions", len(expired))
 
-        # Clear AniList/Jikan cache
         cache_clear()
-        print(f"🧹 Cleanup done. Sessions: {len(chat_histories)}, Logs: {len(chat_logs)}")
+        log.info("🧹 Cleanup done. Chat sessions: %d, Logs: %d", len(chat_histories), len(chat_logs))
+
+
+def _save_sessions_to_disk():
+    """
+    FIX: Strip access_token before writing sessions to disk.
+    The token is only needed for the current process lifetime; we never
+    want it stored in plaintext on the filesystem.
+    """
+    safe = {
+        token: {k: v for k, v in data.items() if k != "access_token"}
+        for token, data in sessions.items()
+    }
+    save_json_file(SESSIONS_FILE, safe)
 
 
 async def _persist_stats_loop():
-    """Save bot_stats to disk every 5 minutes."""
     while True:
         await asyncio.sleep(300)
         save_json_file(BOT_STATS_FILE, bot_stats)
 
 
 async def _persist_sessions_loop():
-    """FIX: Persist sessions to disk every 2 minutes so restarts don't log everyone out."""
     while True:
         await asyncio.sleep(120)
-        save_json_file(SESSIONS_FILE, sessions)
+        _save_sessions_to_disk()
 
 
 # ── Rate limiter ──────────────────────────────────────────────────────────────
-def is_rate_limited(key: str) -> bool:
+def is_rate_limited(ip: str) -> bool:
     now = time.time()
-    web_rate_limits[key] = [
-        t for t in web_rate_limits[key] if now - t < WEB_RATE_WINDOW
-    ]
-    if len(web_rate_limits[key]) >= WEB_RATE_MAX:
+    web_rate_limits[ip] = [t for t in web_rate_limits[ip] if now - t < WEB_RATE_WINDOW]
+    if len(web_rate_limits[ip]) >= WEB_RATE_MAX:
         return True
-    web_rate_limits[key].append(now)
+    web_rate_limits[ip].append(now)
     return False
 
 
@@ -236,7 +271,6 @@ def get_oauth_url(state: str) -> str:
 
 
 async def exchange_code(code: str) -> dict:
-    # FIX: Handle network errors gracefully
     try:
         async with httpx.AsyncClient(timeout=10) as c:
             r = await c.post(
@@ -252,10 +286,10 @@ async def exchange_code(code: str) -> dict:
             )
             return r.json()
     except httpx.TimeoutException:
-        print("Discord OAuth timeout")
+        log.warning("Discord OAuth timeout")
         return {"error": "timeout"}
     except Exception as e:
-        print(f"Discord OAuth error: {e}")
+        log.error("Discord OAuth error: %s", e)
         return {"error": str(e)}
 
 
@@ -268,7 +302,7 @@ async def get_discord_user(access_token: str) -> dict:
             )
             return r.json()
     except Exception as e:
-        print(f"Discord user fetch error: {e}")
+        log.error("Discord user fetch error: %s", e)
         return {}
 
 
@@ -281,7 +315,7 @@ async def get_discord_guilds(access_token: str) -> list:
             )
             return r.json() if r.status_code == 200 else []
     except Exception as e:
-        print(f"Discord guilds fetch error: {e}")
+        log.error("Discord guilds fetch error: %s", e)
         return []
 
 
@@ -346,10 +380,9 @@ async def chat(request: Request):
             "image_url": None, "chart_data": None, "schedule_data": None
         }, status_code=400)
 
-    # FIX: Rate limit using both session_id and client IP to prevent abuse
-    client_id = _get_client_id(request)
-    rate_key = f"{client_id}:{session_id}"
-    if is_rate_limited(rate_key):
+    # FIX: Rate limit by IP only — session_id is user-supplied and untrustworthy
+    client_ip = _get_client_ip(request)
+    if is_rate_limited(client_ip):
         return JSONResponse({
             "answer": "⏳ Slow down nakama! Too many requests. Try again in 30 seconds! ⛩️",
             "image_url": None, "chart_data": None, "schedule_data": None
@@ -361,7 +394,6 @@ async def chat(request: Request):
             "image_url": None, "chart_data": None, "schedule_data": None
         })
 
-    # FIX: blacklisted is already in memory — no disk read
     for word in blacklisted.get("words", []):
         if word.lower() in question.lower():
             return JSONResponse({
@@ -369,7 +401,13 @@ async def chat(request: Request):
                 "image_url": None, "chart_data": None, "schedule_data": None
             })
 
+    # FIX: Cap chat_histories at insertion time so we never hold >500 sessions
+    # between hourly cleanup runs.
     if session_id not in chat_histories:
+        if len(chat_histories) >= 500:
+            oldest = next(iter(chat_histories))
+            del chat_histories[oldest]
+            active_users.pop(oldest, None)
         chat_histories[session_id] = []
     history = chat_histories[session_id]
 
@@ -377,6 +415,8 @@ async def chat(request: Request):
     chart_data    = None
     schedule_data = None
 
+    # FIX: detect_and_translate now fast-paths English via ASCII ratio check,
+    # so this call is cheap for the vast majority of messages.
     user_language, english_q, _ = detect_and_translate(question)
 
     # ── Schedule ──
@@ -398,7 +438,8 @@ async def chat(request: Request):
             f"Genres: {', '.join(a.get('genres', [])[:3])}"
             for a in top_list
         ]
-        answer = ask_groq(question, context, history, user_language)
+        # FIX: non-blocking async call — doesn't block other requests during Groq round-trip
+        answer = await ask_groq_async(question, context, history, user_language)
 
     # ── Genre recommendation ──
     elif any(kw in english_q.lower() for kw in ["recommend", "suggestion", "what should i watch"]):
@@ -413,22 +454,22 @@ async def chat(request: Request):
             ]
         else:
             context = await build_context(english_q)
-        answer = ask_groq(question, context, history, user_language)
+        answer = await ask_groq_async(question, context, history, user_language)
 
     # ── Manga ──
     elif any(kw in english_q.lower() for kw in ["manga", "manhwa", "manhua", "comic"]):
         context   = await build_context(english_q, "manga")
-        answer    = ask_groq(question, context, history, user_language)
+        answer    = await ask_groq_async(question, context, history, user_language)
         image_url = await fetch_anime_image(english_q)
 
     # ── Casual ──
     elif is_casual(english_q):
-        answer = casual_response(question, history, user_language)
+        answer = await casual_response_async(question, history, user_language)
 
     # ── General anime ──
     else:
         context   = await build_context(english_q, "anime")
-        answer    = ask_groq(question, context, history, user_language)
+        answer    = await ask_groq_async(question, context, history, user_language)
         image_url = await fetch_anime_image(english_q)
 
     # ── Log ──
@@ -486,10 +527,9 @@ async def auth_callback(request: Request, code: str = None):
     if not code:
         return RedirectResponse(url="/?error=no_code")
 
-    # FIX: Handle OAuth network failures gracefully
     token_data = await exchange_code(code)
     if "error" in token_data or "access_token" not in token_data:
-        print(f"OAuth failed: {token_data}")
+        log.warning("OAuth failed: %s", token_data)
         return RedirectResponse(url="/?error=oauth_failed")
 
     access_token = token_data["access_token"]
@@ -501,18 +541,21 @@ async def auth_callback(request: Request, code: str = None):
     guilds = await get_discord_guilds(access_token)
 
     session_token = secrets.token_hex(32)
+
+    # FIX: Store access_token in memory only — it is NEVER written to disk.
+    # The _save_sessions_to_disk() function strips it before writing.
     sessions[session_token] = {
         "id":           user.get("id"),
         "username":     user.get("username"),
         "avatar":       user.get("avatar"),
         "guilds":       guilds if isinstance(guilds, list) else [],
-        "access_token": access_token,
+        "access_token": access_token,   # in-memory only
         "is_admin":     str(user.get("id")) in ADMIN_IDS,
-        "_ts":          time.time(),  # FIX: timestamp for session expiry
+        "_ts":          time.time(),
     }
 
-    # FIX: Save sessions immediately on new login
-    save_json_file(SESSIONS_FILE, sessions)
+    # Persist immediately (without access_token)
+    _save_sessions_to_disk()
 
     resp = RedirectResponse(url="/dashboard")
     resp.set_cookie("kami_session", session_token, max_age=86400, httponly=True, samesite="lax")
@@ -523,7 +566,7 @@ async def auth_logout(request: Request):
     token = request.cookies.get("kami_session")
     if token and token in sessions:
         del sessions[token]
-        save_json_file(SESSIONS_FILE, sessions)
+        _save_sessions_to_disk()
     resp = RedirectResponse(url="/")
     resp.delete_cookie("kami_session")
     return resp
@@ -564,10 +607,9 @@ async def get_guilds(request: Request):
                 if isinstance(data, list):
                     bot_ids = {g["id"] for g in data if isinstance(g, dict)}
             else:
-                print(f"Bot guild fetch failed: HTTP {r.status_code}")
+                log.warning("Bot guild fetch failed: HTTP %s", r.status_code)
     except Exception as e:
-        # FIX: Log the actual error instead of silently swallowing it
-        print(f"Bot guild fetch error: {e}")
+        log.error("Bot guild fetch error: %s", e)
 
     result = []
     for g in guilds:
@@ -587,7 +629,6 @@ async def get_config(guild_id: str, request: Request):
     user = get_session(request)
     if not user:
         return JSONResponse({"error": "Not logged in"}, status_code=401)
-    # FIX: server_configs already in memory
     config = server_configs.get(guild_id, {
         "chat_channel": "kami-ai",
         "welcome_msg":  "⛩️ Welcome {user}! I'm KamiAI — your anime buddy!",
@@ -638,20 +679,17 @@ async def get_warnings(guild_id: str, request: Request):
     user = get_session(request)
     if not user:
         return JSONResponse({"error": "Not logged in"}, status_code=401)
-    warns_file = os.path.join(DATA_DIR, "warnings.json")
-    data = load_json_file(warns_file, {})
-    return JSONResponse({"warnings": data.get(guild_id, {})})
+    # FIX: serve from in-memory cache instead of disk read
+    return JSONResponse({"warnings": _warnings_cache.get(guild_id, {})})
 
 @app.delete("/api/warnings/{guild_id}/{user_id}")
 async def clear_warnings(guild_id: str, user_id: str, request: Request):
     user = get_session(request)
     if not user or not is_admin(user):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
-    warns_file = os.path.join(DATA_DIR, "warnings.json")
-    data = load_json_file(warns_file, {})
-    if guild_id in data and user_id in data[guild_id]:
-        data[guild_id][user_id] = []
-        save_json_file(warns_file, data)
+    if guild_id in _warnings_cache and user_id in _warnings_cache[guild_id]:
+        _warnings_cache[guild_id][user_id] = []
+        save_json_file(WARNINGS_FILE, _warnings_cache)
     return JSONResponse({"success": True})
 
 @app.get("/api/tickets/{guild_id}")
@@ -659,9 +697,8 @@ async def get_guild_tickets(guild_id: str, request: Request):
     user = get_session(request)
     if not user:
         return JSONResponse({"error": "Not logged in"}, status_code=401)
-    tickets_file = os.path.join(DATA_DIR, "tickets.json")
-    data = load_json_file(tickets_file, {})
-    return JSONResponse({"tickets": data.get(guild_id, {})})
+    # FIX: serve from in-memory cache instead of disk read
+    return JSONResponse({"tickets": _tickets_cache.get(guild_id, {})})
 
 @app.get("/api/rr/{guild_id}")
 async def get_reaction_roles(guild_id: str, request: Request):
@@ -787,7 +824,7 @@ async def get_bot_guilds(request: Request):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
     try:
         async with httpx.AsyncClient(timeout=8) as c:
-            r      = await c.get(
+            r = await c.get(
                 f"{DISCORD_API}/users/@me/guilds",
                 headers={"Authorization": f"Bot {DISCORD_TOKEN}"}
             )
@@ -796,9 +833,9 @@ async def get_bot_guilds(request: Request):
                 if isinstance(guilds, list):
                     return JSONResponse({"guilds": guilds, "count": len(guilds)})
             else:
-                print(f"Bot guilds admin fetch: HTTP {r.status_code}")
+                log.warning("Bot guilds admin fetch: HTTP %s", r.status_code)
     except Exception as e:
-        print(f"Bot guilds admin fetch error: {e}")
+        log.error("Bot guilds admin fetch error: %s", e)
         return JSONResponse({"guilds": [], "count": 0, "error": str(e)})
     return JSONResponse({"guilds": [], "count": 0})
 
@@ -831,8 +868,8 @@ async def get_bot_stats(request: Request):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
     stop_words = {"the","a","an","is","in","of","to","what","who","how","are","i","me","my"}
     word_counts: dict[str, int] = defaultdict(int)
-    for log in chat_logs:
-        for word in log.get("message", "").lower().split():
+    for log_entry in chat_logs:
+        for word in log_entry.get("message", "").lower().split():
             if word not in stop_words and len(word) > 2:
                 word_counts[word] += 1
     top_words = sorted(word_counts.items(), key=lambda x: x[1], reverse=True)[:15]
@@ -909,7 +946,6 @@ async def remove_vip(user_id: str, request: Request):
     user = get_session(request)
     if not user or not is_admin(user):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
-    # FIX: mutate the list in-place instead of reassigning global
     to_remove = [v for v in vip_users if v["id"] == user_id]
     for v in to_remove:
         vip_users.remove(v)
@@ -922,23 +958,23 @@ async def usage_graphs(request: Request):
     if not user or not is_admin(user):
         return JSONResponse({"error": "Forbidden"}, status_code=403)
     hour_counts: list[int] = [0] * 24
-    for log in chat_logs:
-        h = log.get("hour")
+    for entry in chat_logs:
+        h = entry.get("hour")
         if h is not None:
             hour_counts[h] += 1
     day_counts: dict[str, int] = defaultdict(int)
-    for log in chat_logs:
-        d = log.get("date", "")
+    for entry in chat_logs:
+        d = entry.get("date", "")
         if d:
             day_counts[d] += 1
     sorted_days = sorted(day_counts.items())[-7:]
     lang_counts: dict[str, int] = defaultdict(int)
-    for log in chat_logs:
-        lang_counts[log.get("lang", "English")] += 1
+    for entry in chat_logs:
+        lang_counts[entry.get("lang", "English")] += 1
     stop_words = {"the", "a", "an", "is", "in", "of", "to", "what", "who", "how", "are", "i", "me", "my"}
     word_counts: dict[str, int] = defaultdict(int)
-    for log in chat_logs:
-        for word in log.get("message", "").lower().split():
+    for entry in chat_logs:
+        for word in entry.get("message", "").lower().split():
             if word not in stop_words and len(word) > 2:
                 word_counts[word] += 1
     top_words = sorted(word_counts.items(), key=lambda x: x[1], reverse=True)[:15]
@@ -959,6 +995,8 @@ async def broadcast_message(request: Request):
     msg  = data.get("message", "").strip()[:1000]
     if not msg:
         return JSONResponse({"error": "Empty message"}, status_code=400)
+    # FIX: strip @everyone / @here so a compromised admin account can't mass-ping
+    msg = sanitize_broadcast(msg)
     broadcast = {
         "message": msg,
         "time":    datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
@@ -1045,11 +1083,10 @@ async def api_watchlist(user_id: str, request: Request):
 # ═════════════════════════════════════════════════════════════════════════════
 @app.post("/api/support")
 async def submit_support(request: Request):
-    # FIX: Use safe client ID (same helper as chat rate limiter)
-    client_id = _get_client_id(request)
+    client_ip = _get_client_ip(request)
     now = time.time()
-    if client_id in support_cooldowns and now - support_cooldowns[client_id] < 300:
-        wait = int(300 - (now - support_cooldowns[client_id]))
+    if client_ip in support_cooldowns and now - support_cooldowns[client_ip] < 300:
+        wait = int(300 - (now - support_cooldowns[client_ip]))
         return JSONResponse({"error": f"Please wait {wait}s before sending another ticket."}, status_code=429)
 
     data    = await request.json()
@@ -1076,7 +1113,6 @@ async def submit_support(request: Request):
         tickets.pop()
     save_json_file(SUPPORT_FILE, tickets)
 
-    # DM the owner via Discord bot API (best-effort)
     if OWNER_DISCORD_ID:
         try:
             dm_text = (
@@ -1098,9 +1134,9 @@ async def submit_support(request: Request):
                         json={"content": dm_text},
                     )
         except Exception as e:
-            print(f"Discord DM error: {e}")
+            log.error("Discord DM error: %s", e)
 
-    support_cooldowns[client_id] = now
+    support_cooldowns[client_ip] = now
     return JSONResponse({"success": True, "ticket_id": ticket["id"]})
 
 @app.get("/api/admin/support")
@@ -1111,7 +1147,7 @@ async def get_support_tickets(request: Request):
     return JSONResponse({"tickets": load_json_file(SUPPORT_FILE, [])})
 
 @app.post("/api/admin/support/{ticket_id}/close")
-async def close_ticket(ticket_id: int, request: Request):
+async def close_support_ticket(ticket_id: int, request: Request):
     user = get_session(request)
     if not is_admin(user):
         return JSONResponse({"error": "Unauthorized"}, status_code=403)
